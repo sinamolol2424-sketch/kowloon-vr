@@ -638,11 +638,12 @@ function pointed(hand) {
   if (game.call) add(game.phone, 'phone', '전화 받기', 0.1);
   add(shutter.handle, 'shutter', shutter.isDown ? '셔터 올리기' : '셔터 내리기', 0.08);
   const cast = (beam, extra) => {
-    let best = null, dist = 4;
+    let best = null, dist = 4, screw = false;
     for (const t of list) {
       if (!beam.intersectBox(new THREE.Box3().setFromObject(t.o).expandByScalar(t.pad + extra), at)) continue;
-      const d = at.distanceTo(beam.origin);
-      if (d < dist) { dist = d; best = { ...t, distance: at.distanceTo(from) }; }
+      const d = at.distanceTo(beam.origin), s = t.kind === 'screw';      // 나사는 그 뒤의 물건보다 먼저 잡힌다
+      if (d > 4 || (screw && !s)) continue;
+      if ((s && !screw) || d < dist) { dist = d; screw = s; best = { ...t, distance: at.distanceTo(from) }; }
     }
     return best;
   };
