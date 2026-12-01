@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Customer } from './customer.js';
 import { makePanel, sound } from './ui.js';
 
-export const REPAIR = { first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 300, late: 10, missed: 5, open: 60, help: 5 };
+export const REPAIR = { turns: 1, first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 300, late: 10, missed: 5, open: 60, help: 5 };
 const ITEMS = { '선풍기': 'fan_goldstar', '전화기': 'phone_soviet', '알람시계': 'alarm_clock', '카메라': 'camera', '카세트 녹음기': 'tape_recorder' };
 const START = { junk: 40, food: 20, dealer: 0, clinic: 20, gamble: 0 };
 export const NAMES = { junk: '고물상 주인', food: '음식점 주인', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인' };
@@ -108,33 +108,44 @@ export class Repair {
     g.rotation.set(0, Math.PI, 0);                  // 앞면이 가게 쪽을 보게
     g.position.copy(this.benchAt).y += g.userData.half + 0.005;
     this.clearScrews();
-    const s = g.userData.size, spots = [[-0.32, 0.25, -0.55], [0.32, 0.1, -0.55], [0, 0.55, -0.2]];
-    for (const [x, y, z] of spots) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff7b3c, toneMapped: false }));
+    // 조인 횟수는 물건에 저장한다 → 다시 들었다 놓아도 이어서 조인다
+    const prog = g.userData.screwProg ??= [0, 0, 0];
+    const s = g.userData.size, spots = [[-0.32, 0.25, -0.62], [0.32, 0.1, -0.62], [0, 0.55, -0.62]];
+    spots.forEach(([x, y, z], i) => {
+      if (prog[i] >= REPAIR.turns) return;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), new THREE.MeshBasicMaterial({ color: prog[i] ? 0xffd479 : 0xff7b3c, toneMapped: false }));
+      b.add(new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false, transparent: true, opacity: 0.7 })));
       b.position.set(g.position.x + x * Math.max(0.16, s.x), g.position.y + y * Math.max(0.1, s.y), g.position.z + z * Math.max(0.14, s.z));
-      b.userData.turns = 0;
+      b.userData.turns = prog[i];
+      b.userData.idx = i;
       this.scene.add(b);
       this.screws.push(b);
-    }
+    });
     sound('snap');
-    this.say('나사 3개를 두 번씩 조이세요 · 손을 대거나 가리키고 누르기');
+    if (!this.screws.length) { this.finish(); return; }
+    const left = this.screws.length;
+    this.say(left < 3 ? `이어서 조이기 · 나사 ${left}개 남음` : '나사 3개를 조이세요 · 손을 대거나 가리키고 누르기');
   }
   clearScrews() { for (const s of this.screws) s.removeFromParent(); this.screws = []; }
   /** 나사를 조인다 */
   turn(s) {
     if (!this.screws.includes(s)) return;
     s.userData.turns++;
+    if (this.item) (this.item.userData.screwProg ??= [0, 0, 0])[s.userData.idx] = s.userData.turns;
     sound('snap');
     this.buzz(0.5, 60);
-    if (s.userData.turns < 2) { s.material.color.setHex(0xffd479); return; }
+    if (s.userData.turns < REPAIR.turns) { s.material.color.setHex(0xffd479); return; }
     s.removeFromParent();
     this.screws.splice(this.screws.indexOf(s), 1);
-    if (this.screws.length) return;
+    if (this.screws.length) { this.say(`나사 ${this.screws.length}개 남음`); return; }
+    this.finish();
+  }
+  finish() {
     this.item.userData.broken = false;
     sound('good');
     this.say(`${this.item.userData.name} 수리 완료 · 주인에게 돌려주세요`, 'good');
   }
-  screwNear(p, reach = 0.16) {
+  screwNear(p, reach = 0.22) {
     let best = null, d = reach;
     for (const s of this.screws) { const k = s.position.distanceTo(p); if (k < d) { d = k; best = s; } }
     return best;
@@ -175,7 +186,7 @@ export class Repair {
     if (this.police.raid) { if (this.visitor || this.item) this.reset(); return; }
     const v = this.visitor, g = this.game;
     this.mat.visible = !!this.item && this.item.userData.broken && !this.screws.length;
-    for (const s of this.screws) s.scale.setScalar(1 + Math.sin(performance.now() / 160) * 0.18);
+    for (const s of this.screws) { s.scale.setScalar(1 + Math.sin(performance.now() / 160) * 0.18); s.rotation.z += dt * 2; }
     if (!v) {
       if (this.loading) return;
       const busy = this.shutter.isDown || g.isBusy() || g.customers.length > 1 || this.street.triad;

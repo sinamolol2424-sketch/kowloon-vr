@@ -384,7 +384,7 @@ function hold(g) {
   if (g === repair.item) repair.clearScrews();          // 다시 들면 나사 작업은 취소
   sound('pick');
 }
-function aimedScrew(r, pad = 0.05) {
+function aimedScrew(r, pad = 0.12) {
   let best = null, dist = 3.2;
   for (const s of repair.screws) { const d = r.distanceToPoint(s.position), far = s.position.distanceTo(r.origin); if (d < pad && far < dist) { dist = far; best = s; } }
   return best;
@@ -633,7 +633,7 @@ function pointed(hand) {
   const add = (o, kind, label, pad = 0.06, target = o) => list.push({ o, kind, label, pad, target });
   if (bench.active) for (const p of bench.parts) if (!p.placed && !p.holder) add(p.body, 'part', `${p.name} 잡기`, 0.03, p);
   for (const g of grabbables) if (g.parent === scene) add(g, 'item', g.userData.kind === 'bag' ? `'${g.userData.code}' 부품 가방 잡기` : g.userData.kind === 'repair' ? `${g.userData.name} 잡기` : `'${g.userData.code}' 총 잡기`);
-  for (const s of repair.screws) add(s, 'screw', '나사 조이기', 0.03);
+  for (const s of repair.screws) add(s, 'screw', '나사 조이기', 0.1);
   if (repair.visitor?.carry && repair.visitor.state === 'waiting') add(repair.visitor.carry, 'visitor', `${repair.visitor.itemName} 받기`, 0.12);
   if (game.call) add(game.phone, 'phone', '전화 받기', 0.1);
   add(shutter.handle, 'shutter', shutter.isDown ? '셔터 올리기' : '셔터 내리기', 0.08);
