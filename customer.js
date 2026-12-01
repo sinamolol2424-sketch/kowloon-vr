@@ -7,7 +7,10 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const rad = THREE.MathUtils.degToRad;
 
 export class Customer {
+  /** 지금 걸어 다니는 사람 전부 (문이 저절로 열리는 데 쓴다) */
+  static all = new Set();
   constructor(source, scene, path, face) {
+    Customer.all.add(this);
     this.group = new THREE.Group();
     this.look = SkeletonUtils.clone(source);
     this.group.add(this.look);
@@ -39,7 +42,7 @@ export class Customer {
     this.index = 1;
     this.panel.visible = false;
   }
-  remove() { this.group.removeFromParent(); this.state = 'gone'; }
+  remove() { this.group.removeFromParent(); this.state = 'gone'; Customer.all.delete(this); }
 
   /** 도착한 순간 'arrived', 사라질 때 'gone' */
   tick(dt, viewer) {

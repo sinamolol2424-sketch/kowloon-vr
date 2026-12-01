@@ -11,6 +11,7 @@ import { Nav } from './nav.js';
 import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
+import { Customer } from './customer.js';
 import { Routes } from './routes.js';
 import { Guide } from './guide.js';
 import { settings, SettingsPanel } from './settings.js';
@@ -116,6 +117,14 @@ async function load() {
   const progress = e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}% (${HQ ? '고화질' : '가볍게'})`; };
   const shop = HQ ? await loader.loadAsync('assets/shop_hq.glb', progress).catch(() => loader.loadAsync('assets/shop.glb', progress)) : await loader.loadAsync('assets/shop.glb', e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}%`; });
   shop.scene.traverse(o => { if (o.isMesh) { o.userData.baseName = o.material.name; o.material = bakedMaterial(o.material, o); o.matrixAutoUpdate = false; o.updateMatrix(); } });
+  // 문짝 (door_번호_재질): 원점이 경첩. 사람이 다가가면 저절로 열린다
+  shop.scene.traverse(o => {
+    const m = /door_(\d+)_/.exec(o.name);
+    const d = m && map.doors?.[+m[1]];
+    if (!o.isMesh || !d) return;
+    (doors[+m[1]] ??= { nodes: [], c: new THREE.Vector3(...d.c), open: THREE.MathUtils.degToRad(d.open), a: 0 }).nodes.push(o);
+    o.matrixAutoUpdate = true;
+  });
   scene.add(shop.scene);
   shop.scene.traverse(o => { const z = /^(z7|z6|zf|za)_/.exec(o.name) ?? /^(z7|z6|zf|za)_/.exec(o.parent?.name ?? ''); if (o.isMesh && z) zones[z[1]].push(o); });
   solid = shop.scene;
@@ -133,7 +142,8 @@ async function load() {
   nav = new Nav(map);
   shop.scene.updateMatrixWorld(true);
   shop.scene.traverse(o => { if (o.isMesh && /^Wall_/.test(o.userData.baseName ?? '')) nav.addWalls(o, 23.05); });
-  shutter = new Shutter(scene, nav);
+  const shutterModel = await loader.loadAsync('assets/shutter.glb').then(g => g.scene).catch(() => null);
+  shutter = new Shutter(scene, nav, map.shutter, shutterModel);
   const phone = (await loader.loadAsync('assets/phone.glb')).scene;
   game = new Game({
     scene, map, customerModel: person, phoneModel: phone,
@@ -309,6 +319,22 @@ function settle() {
   if (y !== null) rig.position.y = y;
 }
 /** 머리(발)의 실제 위치: VR 에서는 방 안에서 걸은 만큼 더해진다 */
+const doors = {};
+/** 문: 나나 다른 사람이 1.6 m 안에 오면 열리고, 멀어지면 닫힌다 */
+function tickDoors(dt) {
+  const me = feet();
+  for (const k in doors) {
+    const d = doors[k];
+    const near = (p) => Math.abs(p.y - d.c.y) < 1.6 && Math.hypot(p.x - d.c.x, p.z - d.c.z) < 1.6;
+    let want = near(me);
+    if (!want) for (const c of Customer.all) if (c.group.parent && near(c.group.position)) { want = true; break; }
+    const target = want ? 1 : 0;
+    if (d.a === target) continue;
+    d.a = THREE.MathUtils.clamp(d.a + (want ? 1 : -1) * dt * 2.2, 0, 1);
+    const ang = d.open * (1 - Math.pow(1 - d.a, 2));         // 처음에 빨리, 끝에서 천천히
+    for (const n of d.nodes) n.rotation.y = ang;
+  }
+}
 /** 녹음한 소리 (주은): 전화벨·사이렌은 울리는 동안, 발걸음은 걷는 동안 반복 */
 const lastFeet = new THREE.Vector3();
 let walkSpeed = 0;
@@ -864,6 +890,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   tickSounds(dt);
+  tickDoors(dt);
   if (map && floor && guide) {
     if ($('start').hidden || renderer.xr.isPresenting) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다

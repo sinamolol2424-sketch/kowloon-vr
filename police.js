@@ -16,28 +16,42 @@ export const EXIT = V(-7.2, -5.95, 17.98);
 
 /** 수리점 정문 셔터: 손잡이를 잡으면 오르내린다 */
 export class Shutter {
-  constructor(scene, nav) {
+  /** info = map.shutter (유니티 수리점 셔터 자리·크기), model = 유니티와 같은 셔터 모델 (틀 + 판 16장) */
+  constructor(scene, nav, info, model) {
     this.nav = nav;
-    this.a = V(-3.52, -5.87);
-    this.b = V(-1.9, -5.6);
-    this.height = 2.5;
+    const g = this.group = new THREE.Group();
+    let w;
+    if (info) {
+      g.position.fromArray(info.p);
+      g.rotation.y = THREE.MathUtils.degToRad(info.yaw);
+      w = info.w; this.height = info.h;
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion).multiplyScalar(w / 2);
+      this.a = g.position.clone().sub(right); this.b = g.position.clone().add(right);
+    } else {                                           // 예전 map.json
+      this.a = V(-3.52, -5.87); this.b = V(-1.9, -5.6); this.height = 2.27;
+      g.position.copy(this.a).add(this.b).multiplyScalar(0.5);
+      g.rotation.y = -Math.atan2(this.b.z - this.a.z, this.b.x - this.a.x);
+      w = this.a.distanceTo(this.b);
+    }
     this.isDown = this.broken = false;
     this.t = 0;                       // 0 올라감, 1 내려옴
-    const g = this.group = new THREE.Group();
-    g.position.copy(this.a).add(this.b).multiplyScalar(0.5);
-    g.rotation.y = -Math.atan2(this.b.z - this.a.z, this.b.x - this.a.x);
-    const w = this.a.distanceTo(this.b);
-    const canvas = document.createElement('canvas');
-    canvas.width = 8; canvas.height = 64;
-    const c = canvas.getContext('2d'), grad = c.createLinearGradient(0, 0, 0, 64);
-    grad.addColorStop(0, '#2c2a27'); grad.addColorStop(0.5, '#77706a'); grad.addColorStop(1, '#35322e');
-    c.fillStyle = grad; c.fillRect(0, 0, 8, 64);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 22);
-    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(w, this.height), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-    this.handle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.1), new THREE.MeshLambertMaterial({ color: 0xc8a14a }));
+    this.slats = [];
+    if (model) {
+      const frame = model.getObjectByName('frame');
+      if (frame) { const f = frame.clone(); f.position.set(0, 0, 0); f.scale.set(w, this.height, 1); g.add(f); }
+      for (let i = 0; i < 16; i++) {
+        const src = model.getObjectByName('s' + String(i).padStart(2, '0'));
+        if (!src) continue;
+        const sl = src.clone(); sl.scale.set(w, this.height, 1);
+        sl.userData.y0 = (i + 0.5) / 16 * this.height;
+        g.add(sl); this.slats.push(sl);
+      }
+      g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.material.metalness = Math.min(o.material.metalness, 0.4); } });
+    }
+    // 잡는 곳(맨 아래 판의 손잡이)과 눌러서 쓰는 판 (보이지 않음)
+    this.handle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.06), new THREE.MeshLambertMaterial({ color: 0x8a8378 }));
+    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(w, this.height), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    this.plate.position.y = this.height / 2;
     g.add(this.plate, this.handle);
     scene.add(g);
     this.cells = nav.cellsNear(this.a, this.b, 0.4);
@@ -51,12 +65,10 @@ export class Shutter {
   smash() { this.isDown = false; this.broken = true; sound('bad'); }
   reset() { this.isDown = this.broken = false; }
   tick(dt) {
-    this.t = THREE.MathUtils.clamp(this.t + (this.isDown ? 1 : -1) * dt / 0.9, 0, 1);
-    const shown = Math.max(0.12, this.t);
-    this.plate.scale.y = shown;
-    this.plate.material.map.repeat.y = 22 * shown;
-    this.plate.position.y = this.height - this.height * shown / 2;
-    this.handle.position.y = THREE.MathUtils.lerp(1.95, 0.12, this.t);
+    this.t = THREE.MathUtils.clamp(this.t + (this.isDown ? 1 : -1) * dt / 1.6, 0, 1);
+    const up = (1 - this.t) * this.height;          // 유니티와 같이: 판이 위 상자 안으로 말려 올라간다
+    for (const sl of this.slats) { sl.position.y = sl.userData.y0 + up; sl.visible = sl.position.y < this.height; }
+    this.handle.position.set(0, Math.min(up + 0.04, 1.95), 0.04);
     if (this.closed) for (const c of this.cells) this.nav.blocked.add(c); else for (const c of this.cells) this.nav.blocked.delete(c);
   }
 }
