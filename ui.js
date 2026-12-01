@@ -38,6 +38,42 @@ export function makePanel(width, height, px = 512) {
   return mesh;
 }
 
+/** 전화 왔을 때 판 (주은 디자인 assets/ui/call.svg, 3237×1405). 조작 글자만 코드로 쓴다: VR [GRIP] / 노트북 [E] */
+const CALL_W = 3237, CALL_H = 1405;
+let callFont = null;
+export function makeCallPanel(width) {
+  const height = width * CALL_H / CALL_W;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1800;
+  canvas.height = Math.round(1800 * CALL_H / CALL_W);
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide }));
+  const art = new Image();
+  let key = '[GRIP]';
+  const draw = () => {
+    if (!art.complete || !art.naturalWidth) return;
+    const k = canvas.width / CALL_W;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(art, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `500 ${160 * k}px ${FONT}`;           // 160pt 미디움
+    ctx.fillText(key, CALL_W / 2 * k, 1008 * k);
+    texture.needsUpdate = true;
+  };
+  art.onload = draw;
+  art.src = 'assets/ui/call.svg';
+  callFont ??= new FontFace('Pretendard', 'url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-Medium.woff2)', { weight: '500' })
+    .load().then(f => { document.fonts.add(f); return f; }).catch(() => null);
+  callFont.then(draw);
+  mesh.userData.setKey = k => { if (k !== key) { key = k; draw(); } };
+  return mesh;
+}
+
 let audio = null;
 /** 짧은 소리. kind: snap 딸깍 / good 완성 / bad 실패 / pick 집기 */
 export function sound(kind) {

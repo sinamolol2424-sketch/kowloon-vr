@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GUNS } from './assembly.js';
 import { Customer } from './customer.js';
-import { makePanel, sound } from './ui.js';
+import { makePanel, makeCallPanel, sound } from './ui.js';
 
 export const RULES = {
   firstCall: 12, gapMin: 30, gapMax: 45, ringTime: 20,
@@ -57,8 +57,8 @@ export class Game {
     p.position.set(-0.4, this.map.bags[1], -7.66);        // 카운터 안쪽
     p.scale.setScalar(1.2);
     this.scene.add(p);
-    this.phonePanel = makePanel(0.8, 0.34, 640);
-    this.phonePanel.position.set(0, 0.5, 0);
+    this.phonePanel = makeCallPanel(0.8);
+    this.phonePanel.position.set(0, 0.74, 0);            // 길잡이 화살표(전화기 바로 위)와 겹치지 않게 조금 높이
     p.add(this.phonePanel);
   }
 
@@ -197,8 +197,9 @@ export class Game {
       this.phonePanel.visible = true;
       const eye = this.viewer();
       this.phonePanel.lookAt(eye.x, this.phonePanel.getWorldPosition(new THREE.Vector3()).y, eye.z);
-      this.phonePanel.userData.set([{ text: c.type === 'assembly' ? '조립 의뢰' : '판매 의뢰', size: 46, bold: true }, { text: `암호 '${c.code}'`, size: 38, color: '#ffd79a' },
-        { text: `수화기를 잡아 받기 · ${Math.ceil(c.left)}초`, size: 30 }]);
+      this.phonePanel.userData.setKey(this.isVR?.() ? '[GRIP]' : '[E]');
+      const bob = 1 + (c.beat > 0.8 ? 0.03 * Math.abs(Math.sin(this.pulse * 12)) : 0);     // 벨이 울릴 때 살짝 들썩
+      this.phonePanel.scale.setScalar(bob);
       if (c.left <= 0) {
         this.call = null;
         this.phonePanel.visible = false;

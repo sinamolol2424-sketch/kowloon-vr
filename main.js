@@ -139,6 +139,7 @@ async function load() {
     scene, map, customerModel: person, phoneModel: phone,
     suspect: n => police.add(n), isRaid: () => police?.raid, policeTodo: () => police?.todo(), shopClosed: () => shutter.isDown, say, addBag, feet,
     viewer: () => camera.getWorldPosition(new THREE.Vector3()),
+    isVR: () => renderer.xr.isPresenting,
     isBusy: () => rig.position.y < 20 || !!bench.code,
     heldGuns: () => grabbables.filter(g => g.userData.kind === 'gun').map(g => g.userData.code),
     assembling: () => bench.active ? `조립 ${bench.parts.filter(x => x.placed).length}/${bench.parts.length} · 남은 시간 ${Math.ceil(bench.left)}초` : '',
