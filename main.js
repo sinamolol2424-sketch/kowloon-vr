@@ -41,6 +41,17 @@ const rig = new THREE.Group();          // 발 위치. VR 에서는 헤드셋이
 const lift = new THREE.Group();         // 키 높이 설정
 rig.add(lift);
 lift.add(camera);
+let liftY = 0;
+/** 노트북 VR 에뮬레이터에서만: 마우스로 헤드셋을 돌리다 생기는 옆 기울기(roll)를 없앤다. 머리 위치를 축으로 lift 를 돌려 화면을 수평으로 */
+const _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3();
+function levelView() {
+  _q.copy(rig.quaternion).multiply(camera.quaternion);
+  _e.setFromQuaternion(_q, 'YXZ');
+  _t.setFromEuler(_e.set(_e.x, _e.y, 0, 'YXZ'));
+  lift.quaternion.copy(rig.quaternion).invert().multiply(_t).multiply(_q.copy(camera.quaternion).invert());
+  _p.copy(camera.position).applyQuaternion(lift.quaternion);
+  lift.position.set(0, liftY, 0).add(camera.position).sub(_p);
+}
 scene.add(rig);
 scene.add(new THREE.HemisphereLight(0xffe2b8, 0x3a3430, 1.6));   // 손에 드는 물건용 (건물은 구운 빛)
 addEventListener('resize', () => {
@@ -228,7 +239,9 @@ function restart() {
 }
 function begin() { if (game && game.nextCall === Infinity) { game.nextCall = 12; repair.begin(); setTimeout(() => guide.showBoard(), 400); say('조직의 전화를 기다리세요 · 카운터 전화기'); } }
 function applySettings() {
-  lift.position.y = renderer.xr.isPresenting ? settings.height : 0;
+  liftY = renderer.xr.isPresenting ? settings.height : 0;
+  lift.position.set(0, liftY, 0);
+  lift.quaternion.identity();
   bench?.raise(renderer.xr.isPresenting ? settings.table : 0);
   toast.scale.setScalar(settings.text);
   wrist.scale.setScalar(0.6 * settings.text);
@@ -832,6 +845,7 @@ renderer.setAnimationLoop(() => {
     toastLeft -= dt;
     toast.visible = toastLeft > 0 && renderer.xr.isPresenting;
     if (renderer.xr.isPresenting) {
+      if (!HEADSET) levelView();
       tickVR(dt);
       if (gaze.visible && toastLeft <= 0) { const t = hintText(); if (t) { say(t); toastLeft = 0.25; } }
       else if (toastLeft <= 0 && !hands.some(h => h.held || h.part)) { const w = routes.near(); if (w) { say(`그립 버튼 · ${w.label}`); toastLeft = 0.35; } }
