@@ -1,7 +1,7 @@
 // 경찰: 감시(복도에서 들여다봄) → 순찰(매장 안까지) → 급습(추격). 셔터와 탈출구도 여기서
 import * as THREE from 'three';
 import { Customer } from './customer.js';
-import { Nav } from './nav.js';
+import { Nav, F7 } from './nav.js';
 import { makePanel, sound } from './ui.js';
 
 export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 2000, bribeTime: 10 };
@@ -113,7 +113,7 @@ class Cop {
     this.fan.material.color.setHex(this.spot > 0.05 ? 0xff5a3c : 0xffd479);
   }
   sees(p) {
-    if (Nav.floor(p.y) !== Nav.floor(this.pos.y) || Nav.floor(p.y) !== 1) return false;
+    if (Nav.floor(p.y) !== Nav.floor(this.pos.y) || Nav.floor(p.y) !== F7) return false;
     const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
     if (d > POLICE.range) return false;
     const a = Math.atan2(dx, dz) - this.body.group.rotation.y;
@@ -143,6 +143,7 @@ export class Police {
     this.gate.add(wall);
     this.gate.position.copy(EXIT).z += 0.35;
     this.gate.rotation.y = Math.PI;
+    this.gate.visible = false;                     // 7층 전체·지하 통로를 내보낸 뒤로는 도주 루트(routes.js)의 탈출 지점을 쓴다
     const sign = makePanel(0.9, 0.22, 512);
     sign.userData.set([{ text: '탈출구 · 배수로', size: 54, bold: true, color: '#ffb84d' }]);
     sign.position.set(0, 1.75, 0.06);
@@ -193,7 +194,7 @@ export class Police {
     this.shutter.tick(dt);
     const me = this.feet();
     if (this.raid) this.tickRaid(dt, me); else for (const c of this.cops) this.patrol(c, dt, me);
-    for (const c of this.cops) { c.animate(dt); c.drawFan(!this.raid && Nav.floor(me.y) === 1, this.shutter.blocks); }
+    for (const c of this.cops) { c.animate(dt); c.drawFan(!this.raid && Nav.floor(me.y) === F7, this.shutter.blocks); }
   }
 
   patrol(c, dt, me) {
@@ -258,7 +259,8 @@ export class Police {
       this.cut += dt;
       if (this.cut >= POLICE.cutTime) { this.shutter.smash(); this.say('셔터가 뜯겼다!', 'bad'); }
     }
-    if (Math.abs(me.y - EXIT.y) < 1 && Math.hypot(me.x - EXIT.x, me.z - EXIT.z) < 0.75) this.setOver('탈출 성공', '배수로를 따라 빠져나갔다', true);
+    const out = this.routes?.exitAt(me);
+    if (out) this.setOver('탈출 성공', `${out}(으)로 빠져나갔다`, true);
   }
   plan(c, me) {
     c.hop = null;
@@ -269,10 +271,10 @@ export class Police {
       if (s && c.go(new THREE.Vector3(s.p[0], c.pos.y, s.p[2]))) { c.hop = s; return; }
     }
     c.path = null;
-    if (this.shutter.closed && c.pos.z > -5.8) { c.go(V(-2.76, -4.9)); c.cutting = true; }   // 셔터에 막힘
+    if (this.shutter.closed && c.pos.z > -5.8 && Nav.floor(c.pos.y) === F7) { c.go(V(-2.76, -4.9)); c.cutting = true; }   // 셔터에 막힘
   }
   todo() {
     if (!this.raid) return '';
-    return this.siren > 0 ? `급습 ${Math.ceil(this.siren)}초 전 · 비밀 작업실 철문으로!` : '비밀 작업실 철문 너머 탈출구로!';
+    return this.siren > 0 ? `급습 ${Math.ceil(this.siren)}초 전 · 도주 루트로!` : '빛나는 탈출 지점으로 도망치세요!';
   }
 }

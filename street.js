@@ -1,5 +1,6 @@
 // 복도의 이웃, 삼합회, 그리고 부딪혔을 때의 시비
 import * as THREE from 'three';
+import { F7 } from './nav.js';
 import { Customer } from './customer.js';
 import { makePanel, sound } from './ui.js';
 
@@ -266,7 +267,7 @@ export class Street {
       const { who } = this.back, p = who.group.position, d = new THREE.Vector3(p.x - eye.x, 0, p.z - eye.z), len = d.length();
       this.back.left -= dt;
       const to = p.clone().addScaledVector(d.normalize(), 1.1 * dt), [x, z] = this.nav.cell(to);
-      if (len < 1.35 && this.nav.open(1, x, z)) p.copy(to);
+      if (len < 1.35 && this.nav.open(F7, x, z)) p.copy(to);
       if (this.back.left <= 0 || who.state === 'gone') this.back = null;
     }
     if (this.speaker) {

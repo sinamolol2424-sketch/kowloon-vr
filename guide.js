@@ -1,7 +1,6 @@
 // 처음 하는 사람을 위한 안내: 다음에 갈 곳의 화살표 + 시작할 때 조작판
 import * as THREE from 'three';
 import { makePanel } from './ui.js';
-import { EXIT } from './police.js';
 
 const V = a => new THREE.Vector3(...a);
 export class Guide {
@@ -21,8 +20,10 @@ export class Guide {
     this.label.material.depthTest = false;
     this.label.renderOrder = 991;
     this.scene.add(this.label);
-    this.up = this.stairs.find(s => s.p[1] < 20);
-    this.down = this.stairs.find(s => s.p[1] > 20);
+    const shop = this.stairs.filter(s => /S05/.test(s.name));      // 수리점 뒷방 ↔ 비밀 작업실 계단
+    const list = shop.length ? shop : this.stairs;
+    this.up = list.find(s => s.p[1] < 20);
+    this.down = list.find(s => s.p[1] > 20);
     this.board = makePanel(1.5, 1.2, 1024);
     this.board.visible = false;
     this.scene.add(this.board);
@@ -51,7 +52,7 @@ export class Guide {
     const g = this.game, up = this.feet().y > 20, held = this.held(), kind = held?.userData.kind, code = held?.userData.code;
     const stairs = (text, below) => below === !up ? null : [V((up ? this.down : this.up).p).setY((up ? 21.6 : 18) + 1.5), text];
     if (g.over || this.bench.active) return null;
-    if (this.police.raid) return up ? stairs('지하로 도망치기', true) : [EXIT.clone().setY(EXIT.y + 1.2), '탈출구'];
+    if (this.police.raid) { const e = this.routes?.nearestExit(this.feet()); return e ? [new THREE.Vector3(e.box.p[0], e.box.p[1] - e.box.size[1] / 2 + 1.3, e.box.p[2]), `탈출 · ${e.name}`] : null; }
     if (kind === 'bag') return up ? stairs('비밀 작업실로', true) : [this.bench.origin.clone().setY(this.bench.origin.y + 0.45), '작업대에 놓기'];
     if (kind === 'gun') {
       const c = g.customers.find(x => x.code === code && x.state === 'waiting');

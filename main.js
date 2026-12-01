@@ -11,6 +11,7 @@ import { Nav } from './nav.js';
 import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
+import { Routes } from './routes.js';
 import { Guide } from './guide.js';
 import { settings, SettingsPanel } from './settings.js';
 
@@ -24,7 +25,11 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.xr.enabled = true;
-renderer.xr.setFoveation(1);
+// 화질: 퀘스트 2·1 은 가볍게, 그 밖(퀘스트 3·PC)은 고화질. 주소 끝 ?q=lite / ?q=hq 로 바꿀 수 있다
+const Q = new URLSearchParams(location.search).get('q');
+const HQ = Q ? Q !== 'lite' : !/Quest 2|Quest;|Quest\)/.test(navigator.userAgent);
+renderer.xr.setFramebufferScaleFactor(HQ ? 1.25 : 1.0);
+renderer.xr.setFoveation(HQ ? 0.25 : 0.6);
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -43,13 +48,13 @@ addEventListener('resize', () => {
   if (!renderer.xr.isPresenting) renderer.setSize(innerWidth, innerHeight);
 });
 
-const zones = { z7: [], z6: [], zf: [] };       // 안 보이는 층은 그리지 않는다
+const zones = { z7: [], z6: [], zf: [], za: [] };       // 안 보이는 층은 그리지 않는다
 // ---------- 불러오기 ----------
 const loader = new GLTFLoader();
 loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
 let map, floor, portals = [];
 const grabbables = [];       // 손에 들 수 있는 것: userData.kind = 'bag' | 'gun'
-let bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, repair = null, guide = null;
+let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, repair = null, guide = null;
 
 function bakedMaterial(m, mesh) {
   const lit = new THREE.MeshBasicMaterial({ map: m.map, color: m.color, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, vertexColors: !!mesh.geometry.attributes.color });
@@ -59,21 +64,31 @@ function bakedMaterial(m, mesh) {
     lit.color.copy(m.emissive);
     lit.map = m.emissiveMap || m.map;
   }
-  if (m.map) m.map.anisotropy = 4;
+  if (m.map) m.map.anisotropy = HQ ? 8 : 4;
   return lit;
 }
 
 async function load() {
   map = await (await fetch('assets/map.json')).json();
+  // Unity 에서는 몸으로 지나가지만 NavMesh 가 끊긴 곳: 6층 기는 덕트(높이 0.9 m), 주방 ↔ 8번 뒷골목 뒷문(음식점 주인 문)
+  const strip = (c, along, half, deep, y) => {
+    const u = new THREE.Vector3(along[0], 0, along[1]).normalize(), n = new THREE.Vector3(-u.z, 0, u.x), C = new THREE.Vector3(c[0], y, c[1]);
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => C.clone().addScaledVector(u, a * half).addScaledVector(n, b * deep).toArray());
+    map.floor.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+  };
+  strip([-7.2, 0], [0, 1], 4.4, 0.55, 18.02);
+  strip([7.7, -16.86], [0.848, -0.53], 0.7, 1.4, 21.6);
+  strip([6.37, -18.98], [-2.66, -4.24], 2.6, 0.45, 21.6);       // 8번 뒷골목 안 (쓰레기봉투 사이) → 끝벽 출구
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(map.floor.flat(), 3));
   floor = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   floor.updateMatrixWorld();
 
-  const shop = await loader.loadAsync('assets/shop.glb', e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}%`; });
+  const progress = e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}% (${HQ ? '고화질' : '가볍게'})`; };
+  const shop = HQ ? await loader.loadAsync('assets/shop_hq.glb', progress).catch(() => loader.loadAsync('assets/shop.glb', progress)) : await loader.loadAsync('assets/shop.glb', e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}%`; });
   shop.scene.traverse(o => { if (o.isMesh) { o.userData.baseName = o.material.name; o.material = bakedMaterial(o.material, o); o.matrixAutoUpdate = false; o.updateMatrix(); } });
   scene.add(shop.scene);
-  shop.scene.traverse(o => { const z = /^(z7|z6|zf)_/.exec(o.name) ?? /^(z7|z6|zf)_/.exec(o.parent?.name ?? ''); if (o.isMesh && z) zones[z[1]].push(o); });
+  shop.scene.traverse(o => { const z = /^(z7|z6|zf|za)_/.exec(o.name) ?? /^(z7|z6|zf|za)_/.exec(o.parent?.name ?? ''); if (o.isMesh && z) zones[z[1]].push(o); });
   solid = shop.scene;
 
   bagModel = (await loader.loadAsync('assets/briefcase.glb')).scene;
@@ -121,8 +136,13 @@ async function load() {
   });
   repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); } });
   police.friends = () => repair.friends();
+  routes = new Routes({
+    scene, map, police, repair, say, feet, eye: () => camera.getWorldPosition(new THREE.Vector3()), ground: (p, r) => groundAt(p, r),
+    travel: (to, yaw, text) => fadeTo(() => { const y = groundAt(to, 1.5); if (y !== null) to.y = y; goTo(to); if (text) say(text); }),
+  });
+  police.routes = routes;
   guide = new Guide({
-    scene, map, game, police, repair, bench, feet, settings, stairs: police.stairs,
+    scene, map, game, police, repair, routes, bench, feet, settings, stairs: police.stairs,
     eye: () => camera.getWorldPosition(new THREE.Vector3()), vr: () => renderer.xr.isPresenting,
     held: () => held ?? hands.find(h => h.held)?.held,
     loose: kind => grabbables.find(g => g.userData.kind === kind && g.parent === scene),
@@ -233,7 +253,16 @@ const ray = new THREE.Raycaster();
 const down = new THREE.Vector3(0, -1, 0);
 /** 그 자리의 바닥 높이. 걸을 수 없는 곳이면 null */
 /** 들어갈 수 없는 이웃집·건너편 집 안 */
-function closedOff(p) { return p.y > 20 && (p.z > 4.9 || p.z < -5.75 && (p.x < -5.9 || p.x > 4.2)); }
+/** 지금 있는 곳 이름 (대략적인 구역, glTF 좌표) */
+function placeName(p) {
+  if (p.y < 16.2) return '골목 계단';
+  if (p.y < 20) return p.z < -18.3 ? '뒷골목 지붕길' : p.z < -3.4 ? '6F · 비밀 작업실' : p.x < -10.5 ? '6F · 진료소 지하실' : p.x > 5.5 && p.z > 3 ? '6F · 도박장 지하' : '6F · 지하 통로';
+  if (p.z < -16.6) return '7F · 뒷골목';
+  if (p.z > 3) return p.x < -10 ? '7F · 진료소' : p.x < -2.7 ? '7F · 주민 집' : p.x < 6 ? '7F · 마약상' : '7F · 도박장';
+  if (p.z > -2.9) return '7F · 골목길';
+  return p.x < -6.3 ? '7F · 고물상' : p.x < 2.3 ? '7F · 수리점' : '7F · 음식점';
+}
+function closedOff(p) { return false; }          // 7층 전체를 내보낸 뒤로는 막힌 집이 없다 (2026-12-02)
 function groundAt(p, reach = 0.8) {
   if (closedOff(p)) return null;
   ray.set(new THREE.Vector3(p.x, p.y + reach, p.z), down);
@@ -434,9 +463,11 @@ function toggleHeld() {
   if (s) { repair.turn(s); return; }
   if (aimedVisitor(ray.ray)) { const it = repair.take(); if (it) { hold(it); return; } }
   const g = aimed();
+  if (!g && routes?.near() && routes.use()) return;           // 사다리·비밀 벽·창문 앞이면 그것부터
   if (!g && aimedShutter()) { useShutter(); return; }
   if (g) hold(g);
   else if (game.nearVault(feetAtHand()) && game.stock.length) takeFromVault(hold);
+  else routes?.use();
 }
 function feetAtHand() { const p = feet(); p.y += 1; return p; }
 /** 부품 가방을 작업대에 놓았을 때 */
@@ -573,6 +604,7 @@ const hands = [0, 1].map(i => {
     if (screw) { repair.turn(screw); return; }
     if (repair?.visitor?.carry && repair.visitor.carry.getWorldPosition(new THREE.Vector3()).distanceTo(p) < 0.4) best = repair.take() ?? best;
     if (game?.call && game.phone.getWorldPosition(new THREE.Vector3()).distanceTo(p) < 0.4) { game.answer(); buzz(hand, 0.6, 80); return; }
+    if (!best && routes?.near() && !pointed(hand)) { routes.use(); buzz(hand, 0.5, 60); return; }
     if (!best && shutter && shutter.handleAt().distanceTo(p) < 0.35) { useShutter(); buzz(hand, 0.6, 60); return; }
     const far = best ? null : pointed(hand);
     if (far) { grabPointed(hand, far); return; }
@@ -766,6 +798,8 @@ function hintText() {
   if (!held && !heldPart && !bench.active) { aimRay(); if (aimedScrew(ray.ray)) return '[E·클릭] 나사 조이기'; if (aimedVisitor(ray.ray)) return `[E] ${repair.visitor.itemName} 받기`; }
   if (held?.userData.kind === 'repair') return held.userData.broken ? (repair.nearBench(feetAtHand()) || repair.nearBench(handAt()) ? '[E] 수리 작업대에 놓기' : '[E] 내려놓기') : repair.nearOwner(handAt()) || repair.nearOwner(feetAtHand()) ? `[E] ${held.userData.name} 돌려주기` : '[E] 내려놓기';
   if (street.open) return street.hover >= 0 ? '[E·클릭] 고르기' : '선택지를 바라보고 [E·클릭] 또는 숫자 1 2 3';
+  const way = !held && !heldPart && !bench.active ? routes?.near() : null;
+  if (way) return renderer.xr.isPresenting ? `그립 버튼 · ${way.label}` : `[E] ${way.label}`;
   const g = held || heldPart ? null : aimed();
   aimRay();
   const part = !held && !heldPart && bench.active ? bench.hit(ray) : null;
@@ -783,8 +817,9 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (map && floor && guide) {
     if ($('start').hidden || renderer.xr.isPresenting) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
-    const up = rig.position.y > 20;
-    for (const k in zones) for (const o of zones[k]) o.visible = k === 'z6' ? !up : up;
+    const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
+    for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up);
+    routes.tick();
     drawStatus();
     if (street.open) {                              // 고르려는 선택지를 밝게
       let i = -1;
@@ -798,6 +833,7 @@ renderer.setAnimationLoop(() => {
     if (renderer.xr.isPresenting) {
       tickVR(dt);
       if (gaze.visible && toastLeft <= 0) { const t = hintText(); if (t) { say(t); toastLeft = 0.25; } }
+      else if (toastLeft <= 0 && !hands.some(h => h.held || h.part)) { const w = routes.near(); if (w) { say(`그립 버튼 · ${w.label}`); toastLeft = 0.35; } }
     }
     else {
       assemblyView(dt);
@@ -811,7 +847,7 @@ renderer.setAnimationLoop(() => {
       $('hint').textContent = toastLeft > 0 ? toastText : hintText();
     }
     tickPortals();
-    $('where').textContent = rig.position.y < 20 ? '6F · 비밀 작업실' : '7F · 수리점';
+    $('where').textContent = placeName(rig.position);
     for (const g of grabbables) if (g.userData.fall !== undefined) {
       g.position.y = Math.max(g.userData.fall, g.position.y - 4 * dt);
       if (g.position.y <= g.userData.fall) delete g.userData.fall;

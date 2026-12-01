@@ -1,7 +1,8 @@
 // 걸을 수 있는 바닥(NavMesh 삼각형)을 칸으로 바꾼 길찾기 + 벽 시야
 import * as THREE from 'three';
-const S = 0.3, X0 = -14, Z0 = -18, W = 84, H = 80;
-export const FLOORS = [18, 21.6];
+const S = 0.3, X0 = -19, Z0 = -27.5, W = 127, H = 152;      // 7층 전체·6층·뒷골목 지붕길 (glTF 좌표)
+export const FLOORS = [14.8, 18, 21.6];   // 지붕길 아래 골목 층계참, 6층(= 지붕길), 7층
+export const F7 = 2;
 
 export class Nav {
   constructor(map) {
@@ -25,8 +26,8 @@ export class Nav {
     this.blocked = new Set();       // 닫힌 셔터가 막는 7층 칸
     this.walls = [];                // 7층 눈높이 벽 선분 [x1,z1,x2,z2]
   }
-  static floor(y) { return y < 20 ? 0 : 1; }
-  open(f, x, z) { const px = X0 + (x + 0.5) * S, pz = Z0 + (z + 0.5) * S; return !(f === 1 && (pz > 4.9 || pz < -5.75 && (px < -5.9 || px > 4.2))) && x >= 0 && z >= 0 && x < W && z < H && this.grids[f][z * W + x] === 1 && !(f === 1 && this.blocked.has(z * W + x)); }
+  static floor(y) { return y < 16.2 ? 0 : y < 20 ? 1 : 2; }
+  open(f, x, z) { return x >= 0 && z >= 0 && x < W && z < H && this.grids[f][z * W + x] === 1 && !(f === F7 && this.blocked.has(z * W + x)); }
   cell(p) { return [Math.floor((p.x - X0) / S), Math.floor((p.z - Z0) / S)]; }
   /** 선분 가까이의 칸 (셔터) */
   cellsNear(a, b, r) {
