@@ -28,8 +28,9 @@ renderer.xr.enabled = true;
 // 화질: 퀘스트 2·1 은 가볍게, 그 밖(퀘스트 3·PC)은 고화질. 주소 끝 ?q=lite / ?q=hq 로 바꿀 수 있다
 const Q = new URLSearchParams(location.search).get('q');
 const HQ = Q ? Q !== 'lite' : !/Quest 2|Quest;|Quest\)/.test(navigator.userAgent);
-renderer.xr.setFramebufferScaleFactor(HQ ? 1.25 : 1.0);
-renderer.xr.setFoveation(HQ ? 0.25 : 0.6);
+const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent);      // 실제 퀘스트 브라우저 (노트북 에뮬레이터는 해상도 배율을 제대로 처리하지 못해 화면이 비뚤어진다)
+if (HEADSET && HQ) renderer.xr.setFramebufferScaleFactor(1.25);
+renderer.xr.setFoveation(HEADSET ? (HQ ? 0.25 : 0.6) : 1);
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
