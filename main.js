@@ -53,7 +53,11 @@ function levelView() {
   lift.position.set(0, liftY, 0).add(camera.position).sub(_p);
 }
 scene.add(rig);
-scene.add(new THREE.HemisphereLight(0xffe2b8, 0x3a3430, 1.0));
+scene.add(new THREE.HemisphereLight(0xffe2b8, 0x3a3430, 1.7));
+// 사람·손에 든 물건만 비추는 불빛 (건물은 구운 빛이라 영향 없음). 내 머리에 붙어 따라다녀서 가까이 온 사람 얼굴이 보인다
+const faceLight = new THREE.PointLight(0xffd6a0, 2.2, 7, 1.1);
+faceLight.position.set(0, 0.25, 0.1);
+camera.add(faceLight);
 scene.fog = new THREE.FogExp2(0x0b0907, 0.035);     // 먼 골목이 어둠에 묻히게   // 손에 드는 물건용 (건물은 구운 빛)
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -69,6 +73,18 @@ let map, floor, portals = [];
 const grabbables = [];       // 손에 들 수 있는 것: userData.kind = 'bag' | 'gun'
 let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, repair = null, guide = null;
 
+/** 사람 모델: 금속 값 때문에 어둠 속에서 거의 안 보여서, 금속을 빼고 피부·옷 색이 살짝 스스로 보이게 */
+function personLook(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of [o.material].flat()) {
+      m.metalness = 0; m.metalnessMap = null; m.roughness = 0.85;
+      if (m.map) { m.emissiveMap = m.map; m.emissive = new THREE.Color(0x4a4038); }
+      m.needsUpdate = true;
+    }
+  });
+  return root;
+}
 function bakedMaterial(m, mesh) {
   const lit = new THREE.MeshBasicMaterial({ map: m.map, color: m.color, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, vertexColors: !!mesh.geometry.attributes.color });
   if (lit.vertexColors) lit.color.multiplyScalar(LIGHT);
@@ -113,7 +129,7 @@ async function load() {
   bench.baseYaw = THREE.MathUtils.degToRad(map.benchYaw);
   bench.stage.rotation.y = bench.baseYaw;
 
-  const person = (await loader.loadAsync('assets/customer.glb')).scene;
+  const person = personLook((await loader.loadAsync('assets/customer.glb')).scene);
   nav = new Nav(map);
   shop.scene.updateMatrixWorld(true);
   shop.scene.traverse(o => { if (o.isMesh && /^Wall_/.test(o.userData.baseName ?? '')) nav.addWalls(o, 23.05); });
@@ -130,7 +146,7 @@ async function load() {
     bagCount: () => grabbables.filter(g => g.userData.kind === 'bag').length,
   });
   police = new Police({
-    scene, nav, shutter, game, say, feet, model: (await loader.loadAsync('assets/police.glb')).scene,
+    scene, nav, shutter, game, say, feet, model: personLook((await loader.loadAsync('assets/police.glb')).scene),
     stairs: map.stairs.filter(s => groundAt(new THREE.Vector3(...s.to), 1.5) !== null),
     eye: () => camera.getWorldPosition(new THREE.Vector3()),
     evidence: lyingEvidence,
@@ -139,7 +155,7 @@ async function load() {
     setOver: (title, text, win) => game.end(text, title, win),
   });
   const people = {};
-  await Promise.all(['junk', 'food', 'dealer', 'clinic', 'gamble', 'resident'].map(async id => { people[id] = (await loader.loadAsync(`assets/npc_${id}.glb`)).scene; }));
+  await Promise.all(['junk', 'food', 'dealer', 'clinic', 'gamble', 'resident'].map(async id => { people[id] = personLook((await loader.loadAsync(`assets/npc_${id}.glb`)).scene); }));
   street = new Street({
     scene, nav, game, police, shutter, say, feet, models: people, triadModel: person,
     eye: () => camera.getWorldPosition(new THREE.Vector3()),
