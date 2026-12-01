@@ -11,7 +11,7 @@ export function makePanel(width, height, px = 512) {
   const ctx = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide }));
   let last = '';
   mesh.userData.set = (lines, border = '#e9a94a', fill = 'rgba(20,14,8,.88)') => {
     const key = JSON.stringify([lines, border, fill]);

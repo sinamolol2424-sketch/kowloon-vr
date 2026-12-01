@@ -2,10 +2,11 @@
 import { makePanel, sound } from './ui.js';
 
 const KEY = 'kowloon-vr-settings';
-export const settings = { height: 0, speed: 1.8, turn: 30, text: 1, table: 0, smooth: 1, toggle: 1, guide: 1 };
+export const settings = { bright: 1, height: 0, speed: 1.8, turn: 30, text: 1, table: 0, smooth: 1, toggle: 1, guide: 1 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장을 못 쓰는 창 */ }
 
 const ITEMS = [
+  { key: 'bright', name: '밝기', step: 0.1, min: 0.5, max: 1.8, show: v => `${Math.round(v * 100)}%` },
   { key: 'height', name: '키 높이', step: 0.05, min: -0.4, max: 0.6, show: v => `${v >= 0 ? '+' : ''}${Math.round(v * 100)} cm` },
   { key: 'speed', name: '걷는 속도', step: 0.2, min: 0.8, max: 3.2, show: v => v.toFixed(1) },
   { key: 'smooth', name: '스틱으로 걷기', step: 1, min: 0, max: 1, show: v => v ? '켜기' : '끄기 (순간이동만)' },
