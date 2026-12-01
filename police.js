@@ -232,7 +232,7 @@ export class Police {
 
   tickRaid(dt, me) {
     this.beat -= dt;
-    if (this.beat <= 0) { this.beat = 1.5; sound('siren'); }
+    if (this.beat <= 0) this.beat = 1.5;            // 사이렌 소리는 main.js 에서 (주은 녹음)
     if (this.siren > 0) {
       this.siren -= dt;
       if (this.siren <= 0) for (const p of [WEST, EAST]) { const c = new Cop(this, p); c.speed = POLICE.raidSpeed; c.think = 0; this.cops.push(c); }

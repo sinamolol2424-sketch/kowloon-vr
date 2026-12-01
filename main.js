@@ -5,7 +5,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, sound } from './ui.js';
+import { makePanel, sound, loopClip, preloadSounds } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter } from './police.js';
@@ -255,7 +255,7 @@ function restart() {
   repair.reset(keepRun);
   fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); });
 }
-function begin() { if (game && game.nextCall === Infinity) { game.nextCall = 12; repair.begin(); setTimeout(() => guide.showBoard(), 400); say('조직의 전화를 기다리세요 · 카운터 전화기'); } }
+function begin() { preloadSounds(); if (game && game.nextCall === Infinity) { game.nextCall = 12; repair.begin(); setTimeout(() => guide.showBoard(), 400); say('조직의 전화를 기다리세요 · 카운터 전화기'); } }
 function applySettings() {
   renderer.toneMappingExposure = 0.95 * settings.bright;
   liftY = renderer.xr.isPresenting ? settings.height : 0;
@@ -309,6 +309,21 @@ function settle() {
   if (y !== null) rig.position.y = y;
 }
 /** 머리(발)의 실제 위치: VR 에서는 방 안에서 걸은 만큼 더해진다 */
+/** 녹음한 소리 (주은): 전화벨·사이렌은 울리는 동안, 발걸음은 걷는 동안 반복 */
+const lastFeet = new THREE.Vector3();
+let walkSpeed = 0;
+function tickSounds(dt) {
+  const playing = !!(game && map && ($('start').hidden || renderer.xr.isPresenting)) && !game.over;
+  loopClip('ring', playing && !!game.call, 0.35);
+  loopClip('siren', playing && !!police?.raid, 0.45);
+  const f = feet();
+  if (dt > 0) {
+    const d = Math.hypot(f.x - lastFeet.x, f.z - lastFeet.z);
+    if (d < 1) walkSpeed += (d / dt - walkSpeed) * Math.min(1, dt * 8);     // 순간이동(계단·통로)은 걸음으로 치지 않는다
+  }
+  lastFeet.copy(f);
+  loopClip('steps', playing && walkSpeed > 0.6, 0.5, THREE.MathUtils.clamp(walkSpeed / 2.4, 0.8, 1.4));
+}
 function feet() {
   const p = new THREE.Vector3();
   if (renderer.xr.isPresenting) { camera.getWorldPosition(p); p.y = rig.position.y; } else p.copy(rig.position);
@@ -848,6 +863,7 @@ function hintText() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
+  tickSounds(dt);
   if (map && floor && guide) {
     if ($('start').hidden || renderer.xr.isPresenting) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다

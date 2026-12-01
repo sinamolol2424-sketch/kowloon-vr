@@ -1,7 +1,7 @@
 // 이웃의 수리 의뢰: 물건 받기 → 수리 작업대에 놓기 → 나사 3개 조이기 → 돌려주기. 신뢰도가 60 이상이면 급습 때 도와준다
 import * as THREE from 'three';
 import { Customer } from './customer.js';
-import { makePanel, sound } from './ui.js';
+import { makePanel, sound, playClip } from './ui.js';
 
 export const REPAIR = { turns: 1, first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 300, late: 10, missed: 5, open: 60, help: 5 };
 const ITEMS = { '선풍기': 'fan_goldstar', '전화기': 'phone_soviet', '알람시계': 'alarm_clock', '카메라': 'camera', '카세트 녹음기': 'tape_recorder' };
@@ -132,7 +132,8 @@ export class Repair {
     if (!this.screws.includes(s)) return;
     s.userData.turns++;
     if (this.item) (this.item.userData.screwProg ??= [0, 0, 0])[s.userData.idx] = s.userData.turns;
-    sound('snap');
+    playClip('screw_loop', 0.9, 0.75, 0.95 + Math.random() * 0.1);     // 드라이버 돌리는 소리 (주은 녹음)
+    playClip('screw_click', 0.8);
     this.buzz(0.5, 60);
     if (s.userData.turns < REPAIR.turns) { s.material.color.setHex(0xffd479); return; }
     s.removeFromParent();

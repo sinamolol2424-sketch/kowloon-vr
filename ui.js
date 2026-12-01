@@ -75,6 +75,50 @@ export function makeCallPanel(width) {
 }
 
 let audio = null;
+// ---------- 녹음한 소리 (주은, assets/sounds) ----------
+const clips = {};
+const loops = {};
+function ctx() { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume(); return audio; }
+function clip(name) {
+  return clips[name] ??= fetch(`assets/sounds/${name}.mp3`).then(r => r.arrayBuffer()).then(b => ctx().decodeAudioData(b)).catch(() => null);
+}
+/** 미리 불러 둔다 (첫 소리가 늦지 않게) */
+export function preloadSounds() { for (const n of ['ring', 'siren', 'steps', 'screw_click', 'screw_loop']) clip(n); }
+/** 한 번 재생. dur 를 주면 그만큼만 (끝은 살짝 줄여서) */
+export async function playClip(name, vol = 1, dur = 0, rate = 1) {
+  try {
+    const buf = await clip(name);
+    if (!buf) return;
+    const a = ctx(), src = a.createBufferSource(), g = a.createGain();
+    src.buffer = buf; src.playbackRate.value = rate;
+    g.gain.value = vol;
+    src.connect(g).connect(a.destination);
+    src.start();
+    if (dur > 0) { g.gain.setValueAtTime(vol, a.currentTime + Math.max(0, dur - 0.12)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); src.stop(a.currentTime + dur + 0.02); }
+  } catch { /* 소리를 못 내도 게임은 된다 */ }
+}
+/** 켜져 있는 동안 반복. 매 프레임 불러도 된다 (on 이 바뀔 때만 시작·정지) */
+export function loopClip(name, on, vol = 1, rate = 1) {
+  const l = loops[name] ??= { on: false, src: null, gain: null, starting: false };
+  if (l.gain && l.src) { l.src.playbackRate.value = rate; }
+  if (on === l.on) return;
+  l.on = on;
+  try {
+    if (!on) {
+      if (l.src) { const a = ctx(); l.gain.gain.setTargetAtTime(0, a.currentTime, 0.08); const s = l.src; setTimeout(() => { try { s.stop(); } catch {} }, 400); l.src = null; }
+      return;
+    }
+    clip(name).then(buf => {
+      if (!buf || !l.on || l.src) return;
+      const a = ctx(), src = a.createBufferSource(), g = a.createGain();
+      src.buffer = buf; src.loop = true; src.playbackRate.value = rate;
+      g.gain.value = 0; g.gain.setTargetAtTime(vol, a.currentTime, 0.05);
+      src.connect(g).connect(a.destination);
+      src.start();
+      l.src = src; l.gain = g;
+    });
+  } catch { /* 소리를 못 내도 게임은 된다 */ }
+}
 /** 짧은 소리. kind: snap 딸깍 / good 완성 / bad 실패 / pick 집기 */
 export function sound(kind) {
   try {

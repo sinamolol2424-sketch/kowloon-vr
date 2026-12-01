@@ -192,7 +192,7 @@ export class Game {
       const c = this.call;
       c.left -= dt;
       c.beat -= dt;
-      if (c.beat <= 0) { c.beat = 1.6; sound('ring'); }
+      if (c.beat <= 0) c.beat = 1.6;
       this.handset.position.y = c.beat > 0.8 ? Math.abs(Math.sin(this.pulse * 40)) * 0.012 : 0;
       this.phonePanel.visible = true;
       const eye = this.viewer();
