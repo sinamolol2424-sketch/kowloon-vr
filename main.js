@@ -23,7 +23,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.62;        // 어둡고 무거운 분위기. 설정판 '밝기'로 바꾼다
+renderer.toneMappingExposure = 0.95;        // 유니티 화면 정도의 어두움. 설정판 '밝기'로 바꾼다
 renderer.xr.enabled = true;
 // 화질: 퀘스트 2·1 은 가볍게, 그 밖(퀘스트 3·PC)은 고화질. 주소 끝 ?q=lite / ?q=hq 로 바꿀 수 있다
 const Q = new URLSearchParams(location.search).get('q');
@@ -58,7 +58,7 @@ scene.add(new THREE.HemisphereLight(0xffe2b8, 0x3a3430, 1.7));
 const faceLight = new THREE.PointLight(0xffd6a0, 2.2, 7, 1.1);
 faceLight.position.set(0, 0.25, 0.1);
 camera.add(faceLight);
-scene.fog = new THREE.FogExp2(0x0b0907, 0.035);     // 먼 골목이 어둠에 묻히게   // 손에 드는 물건용 (건물은 구운 빛)
+scene.fog = new THREE.FogExp2(0x0b0907, 0.02);     // 먼 골목이 어둠에 묻히게   // 손에 드는 물건용 (건물은 구운 빛)
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -257,7 +257,7 @@ function restart() {
 }
 function begin() { if (game && game.nextCall === Infinity) { game.nextCall = 12; repair.begin(); setTimeout(() => guide.showBoard(), 400); say('조직의 전화를 기다리세요 · 카운터 전화기'); } }
 function applySettings() {
-  renderer.toneMappingExposure = 0.62 * settings.bright;
+  renderer.toneMappingExposure = 0.95 * settings.bright;
   liftY = renderer.xr.isPresenting ? settings.height : 0;
   lift.position.set(0, liftY, 0);
   lift.quaternion.identity();
