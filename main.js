@@ -15,7 +15,7 @@ import { Routes } from './routes.js';
 import { Guide } from './guide.js';
 import { settings, SettingsPanel } from './settings.js';
 
-const LIGHT = 4;              // 구운 빛은 1/4 로 저장되어 있다 (Tools/web_shop.py)
+const LIGHT = 1.3;             // 구운 빛은 밝은 곳을 눌러 준 곡선(0~1)으로 저장되어 있다 (Tools/web_shop.py)
 const EYE = 1.8;              // 건물을 높이 1.2배로 키워서 실제보다 조금 높다
 const $ = id => document.getElementById(id);
 
