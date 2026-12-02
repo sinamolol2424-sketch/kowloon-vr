@@ -132,8 +132,7 @@ export class Repair {
     if (!this.screws.includes(s)) return;
     s.userData.turns++;
     if (this.item) (this.item.userData.screwProg ??= [0, 0, 0])[s.userData.idx] = s.userData.turns;
-    playClip('screw_loop', 0.9, 0.75, 0.95 + Math.random() * 0.1);     // 드라이버 돌리는 소리 (주은 녹음)
-    playClip('screw_click', 0.8);
+    playClip('screw', 0.9);                        // 나사 조이는 소리 하나 (주은 녹음 '수동 나사 조이기')
     this.buzz(0.5, 60);
     if (s.userData.turns < REPAIR.turns) { s.material.color.setHex(0xffd479); return; }
     s.removeFromParent();

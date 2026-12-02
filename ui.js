@@ -83,7 +83,7 @@ function clip(name) {
   return clips[name] ??= fetch(`assets/sounds/${name}.mp3`).then(r => r.arrayBuffer()).then(b => ctx().decodeAudioData(b)).catch(() => null);
 }
 /** 미리 불러 둔다 (첫 소리가 늦지 않게) */
-export function preloadSounds() { for (const n of ['ring', 'siren', 'steps', 'screw_click', 'screw_loop']) clip(n); }
+export function preloadSounds() { for (const n of ['ring', 'siren', 'steps', 'screw']) clip(n); }
 /** 한 번 재생. dur 를 주면 그만큼만 (끝은 살짝 줄여서) */
 export async function playClip(name, vol = 1, dur = 0, rate = 1) {
   try {
