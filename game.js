@@ -172,13 +172,16 @@ export class Game {
   customerNear(p, reach = 1.7) {
     return this.customers.find(c => c.state === 'waiting' && Math.abs(p.y - c.group.position.y - 1.1) < 1.6 && Math.hypot(p.x - c.group.position.x, p.z - c.group.position.z) < reach) ?? null;
   }
+  /** 판매 값 (흥정 전) */
+  salePay() { return RULES.salePay; }
   deliver(c, code) {
     if (c.code === code) {
-      this.money += RULES.salePay;
+      const pay = RULES.salePay - (c.discount ?? 0);   // 흥정으로 깎아 준 만큼 빼고
+      this.money += pay;
       this.suspect(25);
       this.sold++;
       sound('good');
-      this.say(`판매 성공 · HK$ ${RULES.salePay}`, 'good');
+      this.say(`판매 성공 · HK$ ${pay}`, 'good');
       this.addTrust(RULES.saleTrust);
     } else this.fail(`암호가 다르다 · 손님은 '${c.code}'를 찾았다`);
     c.leave();

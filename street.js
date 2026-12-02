@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { F7 } from './nav.js';
 import { Customer } from './customer.js';
 import { makePanel, sound } from './ui.js';
+import * as D from './dialogue.js';
 
-export const STREET = { people: 3, cooldown: 8, answer: 10, bribe: 100, fightWin: 0.5, fightSuspicion: 15, fightLoss: 150, demand: 600, demandTime: 30, demandPay: 8, demandRefuse: 15, lowTrust: 25 };
+export const STREET = { people: 3, cooldown: 8, answer: 10, bribe: 100, fightWin: 0.5, fightSuspicion: 15, fightLoss: 150, demand: 600, demandTime: 30, demandPay: 8, demandRefuse: 15, lowTrust: 25,
+  copBribe: 300, haggle: 0.4, haggleCut: 300, favorMin: 50, favorMax: 80, eavesdrop: 60, loan: 1000, loanBack: 1300, loanTime: 120 };
 const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const SPOTS = [V(-12, -3.9), V(-8, -4.1), V(-5.2, -3.8), V(1.5, -3.9), V(4.5, -4), V(7.5, -3.8), V(-11, 4), V(-4, 4.1), V(0, 4), V(5, 4.1)];
 const NAMES = { junk: '고물상 주인', food: '음식점 주인', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인', resident: '주민' };
@@ -17,7 +19,7 @@ const LINES = {
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 export class Street {
-  /** env: { scene, nav, game, police, shutter, say, feet, eye, handsBusy, models:{id:scene}, triadModel, buzz } */
+  /** env: { scene, nav, game, police, shutter, say, feet, eye, look, handsBusy, models:{id:scene}, triadModel, buzz, trustOf(id), addTrust(id, n) } */
   constructor(env) {
     Object.assign(this, env);
     this.people = [];
@@ -37,6 +39,16 @@ export class Street {
     this.triadIn = -1;
     this.wait = 0;
     this.spawnIn = 0;
+    this.demand = STREET.demand;
+    this.triadLater = false;
+    this.chatAt = new Map();
+    this.nextFavor = STREET.favorMin;
+    this.nextEaves = 30;
+    this.loanOffered = false;
+    this.debt = 0;
+    this.debtDue = 0;
+    this.clockT = 0;
+    this.later = [];
   }
   clear() {
     this.close();
@@ -120,12 +132,16 @@ export class Street {
     const line = b.type === 'customer' ? LINES.customer[Math.min(1, b.who.bumps - 1)] : pick(LINES[b.type === 'triad' ? 'triad' : b.who.id]);
     this.ask(b, line, [['사과하기', () => this.sorry(b)], [`돈 주기 HK$ ${b.type === 'triad' ? 200 : STREET.bribe}`, () => this.pay(b, b.type === 'triad' ? 200 : STREET.bribe)], ['맞서기', () => this.fight(b)]], STREET.answer, () => this.ignore(b));
   }
+  /** 경찰 검문: 1 협조 (들고 있으면 체포) · 2 둘러대기 (55%) · 3 뇌물 */
   frisk(b) {
-    if (this.handsBusy()) { this.talk(b.who, '그 가방 열어 봐.'); this.police.setOver('체포', '경찰과 부딪혀 들고 있던 것을 들켰다'); return; }
+    const caught = () => { this.talk(b.who, '그 가방 열어 봐.'); this.police.setOver('체포', '검문에서 들고 있던 것을 들켰다'); };
+    const fail = why => { if (this.handsBusy() && Math.random() < 0.5) { caught(); return; } this.police.add(15); this.say(why + ' · 의심도 +15', 'bad'); this.talk(b.who, '너, 얼굴 기억해 둔다.'); };
     b.who.hold = 3;
-    this.talk(b.who, '신분증 꺼내 봐.', 3);
-    this.say('경찰과 부딪혀 검문을 당했다 · 의심도 +10', 'bad');
-    this.suspectLater = 3;                // 검문이 끝난 뒤에 올린다 (단계가 바뀌면 경찰이 교대해서)
+    this.ask(b, '신분증 꺼내 봐. 가방도 열어 보고.', [
+      ['협조한다', () => { if (this.handsBusy()) { caught(); return; } this.suspectLater = 2; this.talk(b.who, '별것 없군. 가 봐.'); this.say('검문을 받았다 · 의심도 +5'); this.suspectAmount = 5; }],
+      ['둘러댄다', () => { if (Math.random() < 0.55) { this.talk(b.who, '…알았어, 가 봐.'); this.say('둘러대서 넘어갔다', 'good'); } else fail('말이 꼬였다'); }],
+      [`뇌물 HK$ ${STREET.copBribe}`, () => { if (this.game.money < STREET.copBribe) { fail('돈이 모자라 오히려 의심을 샀다'); return; } this.game.money -= STREET.copBribe; this.talk(b.who, '…못 본 걸로 하지.'); this.say(`경찰에게 HK$ ${STREET.copBribe}를 쥐여 줬다`, 'good'); }],
+    ], STREET.answer, () => { if (this.handsBusy()) { caught(); return; } this.suspectLater = 1; this.suspectAmount = 10; this.say('검문에 대꾸하지 않았다 · 의심도 +10', 'bad'); });
   }
   sorry(b) {
     if (b.type === 'triad') { this.say('"…이번만 봐준다." · 조직 신뢰도 -5', 'bad'); this.game.addTrust(-5); }
@@ -162,13 +178,152 @@ export class Street {
     this.police.add(n);
   }
 
+  // ---------- 대화: 말 걸기, 혼잣말, 사건 (유니티 TalkSystem 과 같은 규칙) ----------
+  /** 이웃 (산책 중인 사람과 수리 의뢰인) */
+  neighbors() {
+    const list = this.people.filter(p => p.state !== 'gone');
+    const v = this.visitor?.();
+    if (v && v.state !== 'gone' && v.id) list.push(v);
+    return list;
+  }
+  level(id) { const t = this.trustOf?.(id) ?? 40; return t < 30 ? 0 : t < 60 ? 1 : 2; }
+  near(who, r) { const p = who.group.position, f = this.feet(); return Math.abs(p.y - f.y) < 1.5 && Math.hypot(p.x - f.x, p.z - f.z) < r; }
+  /** 광선이 가리키는 이웃 (3 m 안) */
+  personAt(ray) {
+    let best = null, dist = 3.2;
+    for (const p of this.neighbors()) {
+      const c = p.group.position.clone(); c.y += 1.2;
+      const d = c.distanceTo(ray.origin);
+      if (d < dist && ray.distanceToPoint(c) < 0.45) { dist = d; best = p; }
+    }
+    return best;
+  }
+  /** E: 이웃에게 말 걸기. 신뢰도에 따라 말투가 바뀌고, 높으면 소문을 알려 준다 */
+  talkTo(p) {
+    if (!p?.id || !D.TALK[p.id] || this.open) return false;
+    const lv = this.level(p.id);
+    let text = pick(D.TALK[p.id][lv]);
+    if (lv === 2 && Math.random() < 0.6) text += '\n' + (this.triad || (this.game.trust < 30 && Math.random() < 0.5) ? D.TRIAD_RUMOR : D.RUMOR[Math.min(3, this.police.phase)]);
+    p.hold = Math.max(p.hold ?? 0, 2.5);
+    p.face = this.feet().clone();
+    this.talk(p, text, 4.5);
+    return true;
+  }
+  tickTalk(dt) {
+    const now = this.clockT += dt;
+    for (const l of [...this.later]) if (now >= l.at) { this.later.splice(this.later.indexOf(l), 1); l.fn(); }
+    const free = !this.open && !this.speaker;
+    // 지나가며 혼잣말 (경찰 단계에 따라)
+    if (free) {
+      const ph = Math.min(3, this.police.phase);
+      const cands = [...this.neighbors().map(p => ({ who: p, id: p.id })), ...this.police.cops.map(c => ({ who: c.body, cop: true }))];
+      for (const c of cands) {
+        if (!this.near(c.who, 2.8) || (this.chatAt.get(c.who) ?? 0) > now) continue;
+        this.chatAt.set(c.who, now + 18 + Math.random() * 12);
+        if (Math.random() > 0.45) continue;
+        const line = c.cop ? pick(D.COP_CHATTER[ph >= 2 ? 1 : 0]) : ph >= 1 && Math.random() < 0.5 ? pick(D.PHASE_CHATTER[ph]) : pick(D.CHATTER[c.id] ?? ['…']);
+        this.talk(c.who, line, 2.8);
+        break;
+      }
+    }
+    // 손님: 흥정, 재촉
+    for (const c of this.game.customers) {
+      if (c.state !== 'waiting') continue;
+      if (!c.haggled && !this.open) { c.haggled = true; if (Math.random() < STREET.haggle) this.haggle(c); }
+      if (c.left < 12 && !c.impatient && !this.open && !this.speaker) { c.impatient = true; this.talk(c, pick(D.IMPATIENT), 3); }
+    }
+    // 이웃의 부탁
+    if (!this.open && now >= this.nextFavor) {
+      const who = this.neighbors().find(p => D.FAVOR[p.id] && this.near(p, 4));
+      if (!who) this.nextFavor = now + 10;
+      else { this.nextFavor = now + STREET.favorMin + Math.random() * (STREET.favorMax - STREET.favorMin); this.favor(who); }
+    }
+    // 엿듣기: 경찰이 이웃에게 수리점을 묻는다
+    if (this.police.phase >= 1 && now >= this.nextEaves) {
+      this.nextEaves = now + 5;
+      for (const cop of this.police.cops) {
+        if (!this.near(cop.body, 9)) continue;
+        const nb = this.neighbors().find(p => p.group.position.distanceTo(cop.body.group.position) < 3.2);
+        if (!nb) continue;
+        this.nextEaves = now + STREET.eavesdrop;
+        this.overhear(cop.body, nb);
+        break;
+      }
+    }
+    this.tickLoan(now);
+  }
+  haggle(c) {
+    const g = this.game;
+    c.hold = Math.max(c.hold ?? 0, 1);
+    this.ask({ who: c }, `${pick(D.HAGGLE)} (HK$ ${g.salePay() - STREET.haggleCut})`, [
+      ['깎아 준다', () => { c.discount = STREET.haggleCut; this.talk(c, '역시 말이 통하네.'); this.say(`흥정: 이번 판매는 HK$ ${STREET.haggleCut} 깎아 준다`); }],
+      ['버틴다', () => {
+        if (Math.random() < 0.6) this.talk(c, '…알았어, 제값 줄게.');
+        else { c.left = Math.max(3, c.left - 20); g.addTrust(-3); this.talk(c, '이런 데 다시 오나 봐라.'); this.say('손님이 언짢아한다 · 조직 신뢰도 -3', 'bad'); }
+      }],
+      ['쫓아낸다', () => { this.talk(c, '두고 봐!'); c.leave(); g.addTrust(-8); this.say('손님을 쫓아냈다 · 조직 신뢰도 -8', 'bad'); }],
+    ], STREET.answer, () => this.talk(c, '…쳇, 제값 줄게.'));
+  }
+  favor(who) {
+    const [ask, yes, no, thanks] = D.FAVOR[who.id], id = who.id, name = D.NAMES[id];
+    who.hold = Math.max(who.hold ?? 0, 3);
+    who.face = this.feet().clone();
+    this.ask({ who }, ask, [
+      [yes, () => {
+        if (id === 'resident') { if (this.game.money < 200) { this.say('돈이 모자라다', 'bad'); return; } this.game.money -= 200; }
+        if (id === 'dealer') this.police.add(10);
+        if (id === 'clinic') this.police.add(5);
+        const up = id === 'dealer' || id === 'resident' ? 12 : 8;
+        this.addTrust?.(id, up);
+        this.talk(who, thanks, 3);
+        this.say(`${name} 신뢰도 +${up}`, 'good');
+      }],
+      [no, () => { this.addTrust?.(id, -4); this.talk(who, '…그래, 됐어.'); this.say(`${name} 신뢰도 -4`, 'bad'); }],
+    ], STREET.answer, () => { this.addTrust?.(id, -3); this.say(`${name}의 부탁을 못 들은 척했다 · 신뢰도 -3`, 'bad'); });
+  }
+  overhear(cop, nb) {
+    cop.hold = Math.max(cop.hold ?? 0, 4.5);
+    nb.hold = Math.max(nb.hold ?? 0, 4.5);
+    nb.face = cop.group.position.clone(); cop.face = nb.group.position.clone();
+    if (!this.open) this.talk(cop, D.COP_ASKS, 2.4);
+    this.later.push({ at: this.clockT + 2.3, fn: () => {
+      if (nb.state === 'gone') return;
+      const lv = this.level(nb.id);
+      if (!this.open) this.talk(nb, D.NEIGHBOR_ANSWERS[lv], 3);
+      const n = lv === 0 ? 10 : lv === 2 ? -5 : 0;
+      if (n > 0) this.police.add(n); else if (n < 0) this.police.suspicion = Math.max(0, this.police.suspicion + n);
+      this.say(`엿들었다: 경찰이 ${D.NAMES[nb.id]}에게 수리점을 물었다` + (n > 0 ? ' · 의심도 +10' : n < 0 ? ' · 감싸 줬다 (의심도 -5)' : ''), n > 0 ? 'bad' : n < 0 ? 'good' : undefined);
+    } });
+  }
+  /** 도박장 주인: 돈이 궁할 때 빌려주고, 때가 되면 받으러 온다 */
+  tickLoan(now) {
+    if (this.open) return;
+    const g = this.game, gamble = this.neighbors().find(p => p.id === 'gamble');
+    if (!this.loanOffered && !this.debt && g.money < 500 && now > 60 && gamble && this.near(gamble, 3)) {
+      this.loanOffered = true;
+      gamble.hold = Math.max(gamble.hold ?? 0, 3);
+      this.ask({ who: gamble }, `돈 궁해 보이네. HK$ ${STREET.loan} 빌려줄까? ${STREET.loanTime / 60}분 뒤에 ${STREET.loanBack}으로 갚아.`, [
+        ['빌린다', () => { g.money += STREET.loan; this.debt = STREET.loanBack; this.debtDue = now + STREET.loanTime; this.say(`도박장 주인에게 HK$ ${STREET.loan}를 빌렸다 · ${STREET.loanTime}초 뒤 HK$ ${STREET.loanBack}`, 'good'); }],
+        ['됐다', () => this.talk(gamble, '후회할 텐데.')],
+      ], STREET.answer, () => {});
+      return;
+    }
+    if (!this.debt || now < this.debtDue) return;
+    const def = () => { this.debt = 0; this.addTrust?.('gamble', -25); this.police.add(10); this.say('빚을 떼먹었다 · 도박장 주인이 소문을 냈다 (신뢰도 -25, 의심도 +10)', 'bad'); };
+    this.ask({ who: gamble && this.near(gamble, 6) ? gamble : null }, `도박장 주인: "빌린 돈 갚을 때 됐지? HK$ ${this.debt}"`, [
+      [`갚는다 HK$ ${this.debt}`, () => { if (g.money < this.debt) { this.say('돈이 모자라다', 'bad'); def(); return; } g.money -= this.debt; this.debt = 0; this.loanOffered = false; this.addTrust?.('gamble', 5); this.say('빚을 갚았다 · 도박장 주인 신뢰도 +5', 'good'); }],
+      ['조금만 미뤄 줘 (+HK$ 300)', () => { this.debt += 300; this.debtDue = this.clockT + 60; this.addTrust?.('gamble', -10); this.say(`빚을 미뤘다 · 60초 뒤 HK$ ${this.debt} · 신뢰도 -10`, 'bad'); }],
+      ['못 갚는다', def],
+    ], 12, def);
+  }
+
   // ---------- 말풍선과 선택지 ----------
   talk(who, text, seconds = 2.5) {
     this.restorePanel();
     this.speaker = { who, left: seconds, text };
   }
   ask(b, text, choices, seconds, timeout) {
-    this.talk(b.who, text, seconds);
+    if (b.who) this.talk(b.who, text, seconds); else this.say(text, 'bad');
     this.open = { who: b.who, choices, left: seconds, timeout };
     this.hover = -1;
   }
@@ -176,7 +331,7 @@ export class Street {
     const o = this.open;
     if (!o || !o.choices[i]) return false;
     this.close();
-    o.who.hold = 0.8;
+    if (o.who) o.who.hold = 0.8;
     o.choices[i][1]();
     return true;
   }
@@ -223,7 +378,7 @@ export class Street {
     const t = this.triad;
     if (!t) return;
     const e = t.tick(dt, this.eye());
-    if (e === 'gone') { this.triad = null; return; }
+    if (e === 'gone') { this.triad = null; if (this.triadLater) { this.triadLater = false; this.callTriad(60); } return; }
     const walk = (points, face) => { t.path = [t.group.position.clone(), ...points]; t.index = 1; t.state = 'coming'; t.face = face; };
     if (this.triadStep === 'door' && t.state === 'waiting') {
       if (this.shutter.isDown) { if (!this.knocked) { this.knocked = 1.5; this.say('쾅쾅쾅! "문 열어!"', 'bad'); sound('bump'); } this.knocked -= dt; if (this.knocked <= 0) this.shutter.isDown = false; return; }
@@ -236,12 +391,20 @@ export class Street {
       this.triadStep = 'ask';
       this.triadWaiting = true;
       const out = paid => { this.triadWaiting = false; if (!paid) g.addTrust(-STREET.demandRefuse); this.shutter.isDown = false; this.triadStep = 'out'; };
-      this.ask({ who: t }, `"HK$ ${STREET.demand} 내놔."`, [[`내기 HK$ ${STREET.demand}`, () => {
-        if (g.money < STREET.demand) { this.say('돈이 모자라다 · 조직 신뢰도 -15', 'bad'); out(false); return; }
-        g.money -= STREET.demand;
+      this.ask({ who: t }, `"HK$ ${this.demand} 내놔."`, [[`내기 HK$ ${this.demand}`, () => {
+        if (g.money < this.demand) { this.say('돈이 모자라다 · 조직 신뢰도 -15', 'bad'); out(false); return; }
+        g.money -= this.demand;
+        this.demand = STREET.demand;                  // 이자는 갚으면 끝
         g.addTrust(STREET.demandPay);
         this.say('"다음부터 잘해." · 조직 신뢰도 +8', 'good');
         out(true);
+      }], ['다음에 줄게 (이자 30%)', () => {
+        this.demand = Math.round(this.demand * 1.3 / 10) * 10;
+        g.addTrust(-3);
+        this.talk(t, '도망갈 생각은 마.');
+        this.say(`"좋아, 기다려 주지. 다음엔 HK$ ${this.demand}이다." · 조직 신뢰도 -3`, 'bad');
+        this.triadLater = true;
+        this.triadWaiting = false; this.shutter.isDown = false; this.triadStep = 'out';
       }], ['못 낸다', () => { this.say('조직원이 가게를 뒤엎었다 · 조직 신뢰도 -15', 'bad'); sound('bad'); out(false); }]], STREET.demandTime, () => { this.say('상납금을 내지 않았다 · 조직 신뢰도 -15', 'bad'); out(false); });
     } else if (this.triadStep === 'out' && !this.shutter.closed && t.state === 'waiting') {
       t.state = 'leaving';
@@ -254,13 +417,14 @@ export class Street {
 
   tick(dt) {
     this.wait -= dt;
-    if (this.suspectLater > 0) { this.suspectLater -= dt; if (this.suspectLater <= 0) this.police.add(10); }
+    if (this.suspectLater > 0) { this.suspectLater -= dt; if (this.suspectLater <= 0) this.police.add(this.suspectAmount ?? 10); }
     if (this.police.raid) { if (this.people.length || this.triad) this.clear(); }
     else {
       this.spawnIn -= dt;
       if (this.people.length < STREET.people && this.spawnIn <= 0) { this.spawnIn = 4; this.spawn(); }
       for (const p of this.people) this.stroll(p, dt);
       this.tickTriad(dt);
+      this.tickTalk(dt);
     }
     const eye = this.eye();
     if (this.back) {
@@ -283,10 +447,12 @@ export class Street {
     const o = this.open;
     if (!o) return;
     o.left -= dt;
-    o.who.hold = Math.max(o.who.hold ?? 0, 0.3);
-    const far = o.who.group.position.distanceTo(this.feet()) > 5 && !this.triadWaiting;
-    if (o.left <= 0 || far || o.who.state === 'gone') { this.close(); o.timeout(); return; }
-    const p = o.who.group.position, to = new THREE.Vector3(eye.x - p.x, 0, eye.z - p.z), d = Math.max(0.01, to.length());
+    if (o.who) o.who.hold = Math.max(o.who.hold ?? 0, 0.3);
+    const far = o.who && o.who.group.position.distanceTo(this.feet()) > 5 && !this.triadWaiting;
+    if (o.left <= 0 || far || o.who?.state === 'gone') { this.close(); o.timeout?.(); return; }
+    // 말하는 사람이 없으면 (빚 독촉 등) 내 앞 1.4 m 에 띄운다
+    const p = o.who ? o.who.group.position : eye.clone().addScaledVector((this.look?.() ?? new THREE.Vector3(0, 0, -1)).setY(0).normalize(), 1.4).setY(this.feet().y),
+      to = new THREE.Vector3(eye.x - p.x, 0, eye.z - p.z), d = Math.max(0.01, to.length());
     to.normalize();
     this.buttons.forEach((b, i) => {
       b.visible = i < o.choices.length;

@@ -12,6 +12,7 @@ import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Customer } from './customer.js';
+import { NAMES as NEIGHBOR_NAMES } from './dialogue.js';
 import { Routes } from './routes.js';
 import { Guide } from './guide.js';
 import { settings, SettingsPanel } from './settings.js';
@@ -173,6 +174,9 @@ async function load() {
     handsBusy: carrying,
     buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); },
     visitor: () => repair?.visitor,
+    look: () => camera.getWorldDirection(new THREE.Vector3()),
+    trustOf: id => repair?.trust?.[id],
+    addTrust: (id, n) => { if (repair?.trust?.[id] !== undefined) repair.addTrust(id, n); },
   });
   repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); } });
   police.friends = () => repair.friends();
@@ -541,6 +545,7 @@ function toggleHeld() {
   if (!g && aimedShutter()) { useShutter(); return; }
   if (g) hold(g);
   else if (game.nearVault(feetAtHand()) && game.stock.length) takeFromVault(hold);
+  else if (street?.talkTo(street.personAt(ray.ray))) return;        // 이웃에게 말 걸기
   else routes?.use();
 }
 function feetAtHand() { const p = feet(); p.y += 1; return p; }
@@ -682,6 +687,7 @@ const hands = [0, 1].map(i => {
     if (!best && shutter && shutter.handleAt().distanceTo(p) < 0.35) { useShutter(); buzz(hand, 0.6, 60); return; }
     const far = best ? null : pointed(hand);
     if (far) { grabPointed(hand, far); return; }
+    if (!best && street?.talkTo(street.personAt(new THREE.Ray(c.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld))))) { buzz(hand, 0.3, 40); return; }   // 이웃을 가리키고 그립 = 말 걸기
     if (!best) {
       if (game && !game.over && game.stock.length && game.nearVault(p)) takeFromVault(gun => {
         gun.position.copy(grip.getWorldPosition(new THREE.Vector3()));
@@ -882,7 +888,8 @@ function hintText() {
     : held && held.userData.kind === 'gun' && game.nearVault(feetAtHand()) ? '[E] 총기 보관함에 넣기'
     : held ? (held.userData.kind === 'bag' && bench.near(feetAtHand()) ? `[E] '${held.userData.code}' 조립 시작` : '[E] 내려놓기')
     : part ? `[E·클릭] ${part.name} 집기` : g ? (g.userData.kind === 'bag' ? `[E] '${g.userData.code}' 부품 가방 들기` : g.userData.kind === 'repair' ? `[E] ${g.userData.name} 들기` : `[E] '${g.userData.code}' 총 들기`)
-    : aimedShutter() ? (shutter.isDown ? '[E] 셔터 올리기' : '[E] 셔터 내리기') : game.call && aimedPhone() ? '[E] 전화 받기' : game.nearVault(feetAtHand()) && game.stock.length ? `[E] '${game.nextGun()}' 총 꺼내기` : '';
+    : aimedShutter() ? (shutter.isDown ? '[E] 셔터 올리기' : '[E] 셔터 내리기') : game.call && aimedPhone() ? '[E] 전화 받기' : game.nearVault(feetAtHand()) && game.stock.length ? `[E] '${game.nextGun()}' 총 꺼내기`
+    : (() => { const p = street.personAt(ray.ray); return p?.id && NEIGHBOR_NAMES[p.id] ? `[E] ${NEIGHBOR_NAMES[p.id]}에게 말 걸기` : ''; })();
 }
 
 // ---------- 매 프레임 ----------
