@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Customer } from './customer.js';
 import { makePanel, sound, playClip } from './ui.js';
 
+/** 이웃의 집 (방 가운데, 웹 좌표) — 물건을 맡기면 여기로 돌아가 기다린다 */
+const HOMES = { junk: [-11.21, -8.64], food: [7.02, -7.92], clinic: [-13.68, 8.55], resident: [-7.38, 10.26], dealer: [0.27, 12.06], gamble: [8.37, 8.96] };
 export const REPAIR = { turns: 1, first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 300, late: 10, missed: 5, open: 60, help: 5 };
 const ITEMS = { '선풍기': 'fan_goldstar', '전화기': 'phone_soviet', '알람시계': 'alarm_clock', '카메라': 'camera', '카세트 녹음기': 'tape_recorder' };
 const START = { junk: 40, food: 20, dealer: 0, clinic: 20, gamble: 0 };
@@ -31,7 +33,7 @@ export class Repair {
     this.reset();
   }
   reset(keep = true) {
-    this.visitor?.remove();
+    this.visitor?.remove(); this.homeward?.remove(); this.homeward = null;
     this.visitor = null;
     this.item?.removeFromParent();
     const i = this.grabbables.indexOf(this.item);
@@ -90,8 +92,19 @@ export class Repair {
     v.carry = null;
     this.scene.attach(this.item);
     this.grabbables.push(this.item);
-    this.say(`${this.item.userData.name}을(를) 받았다 · ${REPAIR.time}초 안에 수리 작업대에서 고치세요`);
+    this.say(`${this.item.userData.name}을(를) 받았다 · ${REPAIR.time}초 안에 고쳐서 ${v.name}의 집으로 갖다 주세요`);
+    this.goHome(v);
     return this.item;
+  }
+  /** 맡기고 나면 옆에서 기다리지 않고 자기 집으로 돌아간다 */
+  goHome(v) {
+    const h = HOMES[v.id];
+    const path = h && this.street.nav.path(v.group.position.clone(), V(h[0], h[1]));
+    if (!path || path.length < 2) return;
+    v.path = path; v.index = 1; v.state = 'coming'; v.atHome = false; v.goingHome = true;
+    v.home = [...path].reverse();
+    v.face = path[path.length - 1].clone().add(V(0, 1, 0)).setY(path[0].y);
+    v.panel.visible = false;
   }
   nearBench(p) { return Math.hypot(p.x - this.benchAt.x, p.z - this.benchAt.z) < 1.25 && Math.abs(p.y - this.benchAt.y) < 1.2; }
   nearOwner(p) { const v = this.visitor; return !!v && v.state === 'waiting' && Math.hypot(p.x - v.group.position.x, p.z - v.group.position.z) < 1.6 && Math.abs(p.y - v.group.position.y - 1.1) < 1.4; }
@@ -163,7 +176,10 @@ export class Repair {
   }
   addTrust(id, n) { this.trust[id] = THREE.MathUtils.clamp(this.trust[id] + n, 0, 100); }
   leave() {
-    this.visitor?.leave();
+    const v = this.visitor;
+    if (v?.atHome) { v.remove(); this.visitor = null; }       // 집에서 받았으면 그대로 집 안으로
+    else if (v?.goingHome) { v.vanishHome = true; this.visitor = null; this.homeward = v; }   // 집까지 걸어가서 들어간다
+    else v?.leave();
     this.idle();
     this.next = THREE.MathUtils.randFloat(REPAIR.gapMin, REPAIR.gapMax);
   }
@@ -184,6 +200,7 @@ export class Repair {
 
   tick(dt) {
     if (this.police.raid) { if (this.visitor || this.item) this.reset(); return; }
+    if (this.homeward) { const w = this.homeward; if (w.tick(dt, this.eye()) === 'arrived' || w.state === 'gone') { w.remove(); this.homeward = null; } }
     const v = this.visitor, g = this.game;
     this.mat.visible = !!this.item && this.item.userData.broken && !this.screws.length;
     for (const s of this.screws) { s.scale.setScalar(1 + Math.sin(performance.now() / 160) * 0.18); s.rotation.z += dt * 2; }
@@ -194,16 +211,16 @@ export class Repair {
       if (this.next <= 0) { this.next = 20; this.visit(); }
       return;
     }
-    if (v.state === 'coming' && this.shutter.isDown && v.group.position.z > -5.6) { this.say('셔터가 닫혀 의뢰인이 돌아갔다'); this.leave(); }
+    if (v.state === 'coming' && !v.given && this.shutter.isDown && v.group.position.z > -5.6) { this.say('셔터가 닫혀 의뢰인이 돌아갔다'); this.leave(); }
     const e = v.tick(dt, this.eye());
     if (e === 'gone') { this.visitor = null; return; }
-    if (e === 'arrived') v.panel.visible = true;
+    if (e === 'arrived') { v.panel.visible = true; if (v.goingHome) { v.atHome = true; v.goingHome = false; this.say(`${v.name}이(가) 집에서 기다린다 · 고치면 갖다 주세요`); } }
     if (v.state !== 'waiting') return;
     v.left -= dt;
     const name = v.itemName, fixed = this.item && !this.item.userData.broken;
     v.panel.userData.set([{ text: !v.given ? `${name} 고쳐 주세요` : fixed ? '다 고쳤어요?' : `${name} 기다리는 중`, size: 44, bold: true }, { text: `${!v.given ? '물건을 잡아 받기 · ' : ''}${Math.max(0, Math.ceil(v.left))}초`, size: 32, color: v.left < 20 ? '#ff7b5c' : '#ffd79a' }], v.left < 20 ? '#ff7b5c' : '#7fb8ff');
     v.panel.visible = true;
-    this.panel.userData.set(this.screws.length ? [{ text: '나사 조이기', size: 46, bold: true }, { text: `${this.screws.length}개 남음`, size: 34 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: '주인에게 돌려주세요', size: 32 }]
+    this.panel.userData.set(this.screws.length ? [{ text: '나사 조이기', size: 46, bold: true }, { text: `${this.screws.length}개 남음`, size: 34 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: `${v.name}의 집에 갖다 주세요`, size: 32 }]
       : this.item ? [{ text: '여기에 내려놓기', size: 46, bold: true }, { text: name, size: 34 }] : [{ text: '수리 작업대', size: 46, bold: true }, { text: '의뢰인에게 물건을 받으세요', size: 32 }]);
     if (v.left <= 0) { if (v.given) this.lose('수리 시간을 넘겼다', REPAIR.late); else this.lose('의뢰인을 그냥 보냈다', REPAIR.missed); }
   }
