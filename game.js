@@ -54,7 +54,10 @@ export class Game {
     look.traverse(o => { if (o.isMesh) { o.material.metalness = 0; o.material.roughness = 0.5; o.material.emissive?.set(0x161412); } });
     this.handset = look.getObjectByName('handset');
     p.add(look);
-    p.position.set(-0.4, this.map.bags[1], -7.66);        // 카운터 안쪽
+    if (this.map.phone) {                                  // 유니티 전화기 자리 (카운터를 옮기면 따라감)
+      p.position.fromArray(this.map.phone.p);
+      p.rotation.y = THREE.MathUtils.degToRad(this.map.phone.yaw) - Math.PI;
+    } else p.position.set(-0.4, this.map.bags[1], -7.66);  // 카운터 안쪽
     p.scale.setScalar(1.2);
     this.scene.add(p);
     this.phonePanel = makeCallPanel(0.8);
