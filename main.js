@@ -1055,9 +1055,9 @@ renderer.setAnimationLoop(() => {
   }
   tickSounds(dt);
   tickDoors(dt);
-  if (raidPanel.visible) {                              // PC 는 화면 폭의 70%, VR 은 1.1 m 폭 그대로
+  if (raidPanel.visible) {                              // PC 는 화면 폭의 70%, VR 도 비슷하게 1.65 m 폭(퀘스트 2 시야 약 90도의 70%, 12/6 팀: VR 이 작음)
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
-    raidPanel.userData.fit = renderer.xr.isPresenting ? 1.1 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
+    raidPanel.userData.fit = renderer.xr.isPresenting ? 1.65 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
   }
   raidPanel.userData.tick(dt);
   if (game?.over || arrest?.active) raidPanel.userData.hide();
