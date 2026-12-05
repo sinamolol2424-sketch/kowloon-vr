@@ -3,12 +3,16 @@
 import * as THREE from 'three';
 import { sound } from './ui.js';
 
-export const GUNPLAY = { pitch: -0.7, ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
+export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5,
+  handScale: { '버번': 0.85, '베르무트': 0.6, '셰리': 0.65, '압생트': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
+  ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
 
 /** VR 손에 총을 바로 쥐게 한다: 총열(-X)이 손 앞, 손잡이(뒤쪽 아래)가 손바닥. obj 는 이미 hand.grip 의 자식 */
 export function poseInHand(obj) {
+  const k = GUNPLAY.handScale[obj.userData.code ?? obj.userData.kind];
+  if (k) obj.scale.setScalar(k);
   obj.rotation.set(0, 0, 0); obj.position.set(0, 0, 0);
   obj.updateMatrixWorld(true);
   const inv = obj.matrixWorld.clone().invert(), box = new THREE.Box3(), b = new THREE.Box3();
@@ -18,10 +22,20 @@ export function poseInHand(obj) {
     box.union(b.copy(o.geometry.boundingBox).applyMatrix4(inv.clone().multiply(o.matrixWorld)));
   });
   if (box.isEmpty()) return;
-  const len = box.max.x - box.min.x, hgt = box.max.y - box.min.y;
-  const hold = new THREE.Vector3(box.max.x - 0.22 * len, box.min.y + 0.25 * hgt, (box.min.z + box.max.z) / 2);   // 손잡이 자리
-  obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
-  const palm = new THREE.Vector3(0, -0.015, 0.01);
+  const len = box.max.x - box.min.x, hgt = box.max.y - box.min.y, long = len * obj.scale.x > 0.6;
+  // 손잡이 자리. 긴 총(소총·기관단총)은 가운데를 쥐고 총구를 살짝 들어 개머리판이 팔뚝 아래로 지나가게 한다
+  const hold = new THREE.Vector3(box.max.x - (long ? GUNPLAY.longHold : 0.22) * len, box.min.y + (long ? GUNPLAY.longY : 0.25) * hgt, (box.min.z + box.max.z) / 2);
+  if (!long) {                                     // 권총·리볼버: 뒤쪽 아래 손잡이 덩어리의 가운데를 주먹 가운데에
+    const g = new THREE.Box3(), v = new THREE.Vector3(), cut = box.min.y + 0.45 * hgt, mid = (box.min.x + box.max.x) / 2;
+    obj.traverse(o => {
+      if (!o.isMesh) return;
+      const m = inv.clone().multiply(o.matrixWorld), pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); if (v.y < cut && v.x > mid) g.expandByPoint(v); }
+    });
+    if (!g.isEmpty()) { g.getCenter(hold); hold.z = (box.min.z + box.max.z) / 2; }
+  }
+  obj.rotation.set(long ? GUNPLAY.longPitch : GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
+  const palm = new THREE.Vector3(0, -0.005, -0.035);           // 주먹 안 (손 모델 기준, 화면으로 맞춤)
   obj.position.copy(palm.sub(hold.multiply(obj.scale).applyEuler(obj.rotation)));
 }
 
@@ -76,11 +90,9 @@ export class Guns {
     this.obj.visible = true;
     if (hand) {                                      // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z), 컨트롤러 쥔 각도만큼 GUNPLAY.pitch 숙임
       hand.grip.add(this.obj);
-      this.obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
-      const palm = new THREE.Vector3(0, -0.015, 0.01), grip = new THREE.Vector3(0.16, -0.12, 0).multiplyScalar(this.obj.scale.x).applyEuler(this.obj.rotation);
-      this.obj.position.copy(palm.sub(grip));       // 손잡이는 늘 손바닥에
+      poseInHand(this.obj);                          // 보관함 총과 같은 쥐는 법 (손잡이가 주먹 안)
     }
-    else { this.camera.add(this.obj); this.obj.position.set(0.19, -0.27, -0.68); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
+    else { this.obj.scale.setScalar(0.8); this.camera.add(this.obj); this.obj.position.set(0.19, -0.27, -0.68); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
     sound('pick');
   }
   holster(quiet) {
