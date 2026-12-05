@@ -830,9 +830,10 @@ const hands = [0, 1].map(i => {
 const wrist = makePanel(0.24, 0.15, 512);
 const panel = new SettingsPanel(applySettings);
 function attachWrist(hand) {
-  wrist.position.set(-0.02, 0.05, 0.06);
-  wrist.rotation.x = -0.9;
-  panel.mesh.position.set(0, 0.17, -0.1);
+  // 주인공 손 모델의 팔뚝 위 (주먹 가운데 = 손 공간 원점, 팔뚝은 뒤·위로 HANDS.tilt 만큼). 글자 위쪽이 손가락 쪽
+  wrist.position.set(0, 0.14, 0.13);
+  wrist.rotation.x = -1.75;
+  panel.mesh.position.set(0, 0.26, -0.1);
   panel.mesh.rotation.x = -0.35;
   hand.grip.add(wrist, panel.mesh);
 }
@@ -1086,5 +1087,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings };
+window.dev = { get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };
