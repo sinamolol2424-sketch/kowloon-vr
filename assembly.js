@@ -1,6 +1,6 @@
 // 비밀 작업대 총 조립: 몸통을 먼저, 나머지는 순서 없이 흐린 자리에 가져가면 딸깍 붙는다.
 import * as THREE from 'three';
-import { makePanel, sound } from './ui.js';
+import { makePanel, sound, clipOr } from './ui.js';
 
 export const GUNS = {
   '버번': { file: 'gun_bourbon', title: '소총', scale: 1.05 },
@@ -180,7 +180,7 @@ export class Bench {
     this.stage.attach(p.body);
     p.body.scale.setScalar(1);
     p.ghost.visible = false;
-    sound('snap');
+    clipOr('assemble_snap', 'snap');                // 부품이 끼워짐 (주은 「총 조립1」)
     if (holder?.userData?.onSnap) holder.userData.onSnap();
     return true;
   }
@@ -228,7 +228,7 @@ export class Bench {
     this.parts = [];
     this.clear();
     this.panel.userData.set([{ text: `${code} 완성!`, size: 52, bold: true, color: '#9dff8a' }, { text: '총을 집어 총기 보관함에 넣으세요', size: 32 }], '#9dff8a');
-    sound('good');
+    clipOr('assemble_done.m4a', 'good');           // 완성 — 노리쇠 당기는 철컥 두 번 (주은 「총 조립」 끝부분)
     this.onDone(code, gun);
   }
 

@@ -9,8 +9,9 @@ export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
 
-/** VR 손에 총을 바로 쥐게 한다: 총열(-X)이 손 앞, 손잡이(뒤쪽 아래)가 손바닥. obj 는 이미 hand.grip 의 자식 */
+/** VR 손에 총을 바로 쥐게 한다: 총열(-X)이 손 앞, 손잡이(뒤쪽 아래)가 손바닥. obj 는 이미 hand.grip 의 자식 (grip.userData.side = 'L'/'R') */
 export function poseInHand(obj) {
+  const side = obj.parent?.userData.side === 'L' ? -1 : 1;
   const k = GUNPLAY.handScale[obj.userData.code ?? obj.userData.kind];
   if (k) obj.scale.setScalar(k);
   obj.rotation.set(0, 0, 0); obj.position.set(0, 0, 0);
@@ -35,7 +36,7 @@ export function poseInHand(obj) {
     if (!g.isEmpty()) { g.getCenter(hold); hold.z = (box.min.z + box.max.z) / 2; }
   }
   obj.rotation.set(long ? GUNPLAY.longPitch : GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
-  const palm = new THREE.Vector3(0, -0.005, -0.035);           // 주먹 안 (손 모델 기준, 화면으로 맞춤)
+  const palm = new THREE.Vector3(-0.025 * side, 0.042, 0.034);  // 주먹 구멍 (엄지가 위인 손 HANDS.gunRoll·gunTilt 기준, 12/6 시험 화면으로 맞춤). 오른손은 손바닥이 -X 쪽
   obj.position.copy(palm.sub(hold.multiply(obj.scale).applyEuler(obj.rotation)));
 }
 

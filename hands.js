@@ -20,6 +20,8 @@ export const HANDS = {
   gripFix: [0, 0.045, 0.03],   // 뼈 있는 손: 쥔 주먹 구멍이 원점(총 손잡이 자리)에 오게 손을 올림
   roll: Math.PI / 2,   // 뼈 있는 손을 팔뚝 축으로 돌려 손등이 위(예전 손과 같게). 왼손은 반대 방향 — 쥔 손(물건·총)
   idleRoll: Math.PI / 2,  // 빈손일 때 팔뚝 축 회전: 0 = 엄지가 위(악수), roll = 손등이 위. 12/6 팀: 손등이 보이고 손가락이 앞·아래로 늘어진 손이 자연스러움
+  gunRoll: 0.1,        // 총을 쥔 손: 엄지가 위(악수 자세)라 총 손잡이가 주먹 구멍에 세로로 들어간다 (12/6 팀: 총을 이상하게 잡음)
+  gunTilt: 0.1,        // 총을 쥔 손의 팔뚝: 거의 수평 (팔꿈치가 손보다 살짝 아래)
   idleWrist: 0.35,     // 빈손: 손목을 손바닥 쪽으로 꺾어 손가락이 아래로 늘어지게(라디안). 쥘수록 0 (총·물건 자세는 그대로)
 };
 // 모델 → 손 공간: 팔뚝(+Y) → 뒤(+Z, 내 쪽), 엄지(+Z) → 위(+Y), 오른손 손바닥(+X) → 몸 가운데(-X)
@@ -89,15 +91,16 @@ export function makeHand(src, tilt = 0, idleTilt = tilt) {
   const thumbs = Object.keys(HANDS.thumbBend).map(n => m.getObjectByName(n)).filter(Boolean).map(b => ({ b, rest: b.quaternion.clone(), max: HANDS.thumbBend[b.name] }));
   const q = new THREE.Quaternion(), ax = new THREE.Vector3(), tx = new THREE.Vector3();
   holder.userData.grip = 0;
-  holder.userData.pose = (grip = 0, th = grip, idx = grip) => {
-    holder.userData.grip = grip; holder.userData.idx = idx;
+  holder.userData.pose = (grip = 0, th = grip, idx = grip, gun = false) => {
+    holder.userData.grip = grip; holder.userData.idx = idx; holder.userData.gun = gun;
     if (src.rigged) {                                // 빈손은 손목을 악수 쪽으로 돌리고, 쥘수록 손등이 위로
       const k = THREE.MathUtils.clamp((grip - HANDS.open) / Math.max(0.01, HANDS.fist - HANDS.open), 0, 1);
       rollG.rotation.y = rs * THREE.MathUtils.lerp(HANDS.idleRoll, HANDS.roll, k);
       holder.rotation.x = THREE.MathUtils.lerp(idleTilt, tilt, k);
+      if (gun) { rollG.rotation.y = rs * HANDS.gunRoll; holder.rotation.x = HANDS.gunTilt; }
     }
     ax.set(0, 0, 0)[HANDS.axis] = HANDS.sign;
-    const wk = src.rigged ? 1 - THREE.MathUtils.clamp((grip - HANDS.open) / Math.max(0.01, HANDS.fist - HANDS.open), 0, 1) : 0;
+    const wk = src.rigged && !gun ? 1 - THREE.MathUtils.clamp((grip - HANDS.open) / Math.max(0.01, HANDS.fist - HANDS.open), 0, 1) : 0;
     for (const w of wrists) w.b.quaternion.copy(w.rest).multiply(q.setFromAxisAngle(ax, wk * HANDS.idleWrist));
     tx.set(0, 0, 0)[HANDS.thumbAxis] = HANDS.thumbSign;
     for (const j of joints) j.b.quaternion.copy(j.rest).multiply(q.setFromAxisAngle(ax, (j.index ? idx : grip) * j.max));

@@ -158,10 +158,12 @@ const clips = {};
 const loops = {};
 function ctx() { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume(); return audio; }
 function clip(name) {
-  return clips[name] ??= fetch(`assets/sounds/${name}.mp3`).then(r => r.arrayBuffer()).then(b => ctx().decodeAudioData(b)).catch(() => null);
+  return clips[name] ??= fetch(`assets/sounds/${name.includes('.') ? name : name + '.mp3'}`).then(r => r.arrayBuffer()).then(b => ctx().decodeAudioData(b)).catch(() => null);
 }
 /** 미리 불러 둔다 (첫 소리가 늦지 않게) */
-export function preloadSounds() { for (const n of ['ring', 'siren', 'steps', 'screw']) clip(n); }
+export function preloadSounds() { for (const n of ['ring', 'siren', 'steps', 'screw', 'assemble_snap', 'assemble_done.m4a']) clip(n); }
+/** 녹음한 소리가 있으면 그것을, 없으면(공개판 등) 만든 소리 kind 를 낸다 */
+export async function clipOr(name, kind, vol = 1) { if (await clip(name)) playClip(name, vol); else sound(kind); }
 /** 한 번 재생. dur 를 주면 그만큼만 (끝은 살짝 줄여서) */
 export async function playClip(name, vol = 1, dur = 0, rate = 1) {
   try {

@@ -753,7 +753,7 @@ const hands = [0, 1].map(i => {
   c.add(line);
   lift.add(c, grip);
   const hand = { c, grip, line, aiming: false, target: null, held: null, part: null, source: null, ctrlModel };
-  c.addEventListener('connected', e => { hand.source = e.data; if (e.data.handedness === 'left') attachWrist(hand); dressHand(hand); });
+  c.addEventListener('connected', e => { hand.source = e.data; grip.userData.side = e.data.handedness === 'left' ? 'L' : 'R'; if (e.data.handedness === 'left') attachWrist(hand); dressHand(hand); });
   c.addEventListener('disconnected', () => { hand.source = null; });
   c.addEventListener('selectstart', () => {
     if (arrest?.active) { arrest.press(); return; }
@@ -944,9 +944,9 @@ function tickVR(dt) {
       const want = full ? HANDS.fist : HANDS.open;
       const wantIdx = gun ? (btn[0]?.pressed ? HANDS.trigger : HANDS.onTrigger) : want;
       const u = h.model.userData, k = Math.min(1, dt * 14);
-      if (Math.abs(want - u.grip) > 0.005 || Math.abs(wantIdx - (u.idx ?? 0)) > 0.005) {
+      if (Math.abs(want - u.grip) > 0.005 || Math.abs(wantIdx - (u.idx ?? 0)) > 0.005 || !!gun !== !!u.gun) {
         const g = u.grip + (want - u.grip) * k;
-        u.pose(g, g, (u.idx ?? 0) + (wantIdx - (u.idx ?? 0)) * k);
+        u.pose(g, g, (u.idx ?? 0) + (wantIdx - (u.idx ?? 0)) * k, !!gun);
       }
     }
     const axes = h.source?.gamepad?.axes ?? [];
