@@ -136,6 +136,32 @@ export function sound(kind) {
       o.connect(og).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.32);
       return;
     }
+    if (kind === 'whistle' || kind === 'cuff' || kind === 'thud') {
+      const t0 = audio.currentTime;
+      if (kind === 'whistle') {                     // 경찰 호루라기: 높은 소리가 떨린다
+        const o = audio.createOscillator(), g = audio.createGain(), lfo = audio.createOscillator(), lg = audio.createGain();
+        o.frequency.value = 2900; lfo.frequency.value = 28; lg.gain.value = 180;
+        lfo.connect(lg).connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.13, t0 + 0.03);
+        g.gain.setValueAtTime(0.13, t0 + 0.55); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.7);
+        o.connect(g).connect(audio.destination); o.start(); lfo.start(); o.stop(t0 + 0.72); lfo.stop(t0 + 0.72);
+        return;
+      }
+      const clicks = kind === 'cuff' ? 7 : 1;      // 수갑: 톱니가 드르륵 / 몸이 밀리는 쿵
+      for (let i = 0; i < clicks; i++) {
+        const len = kind === 'cuff' ? 0.025 : 0.25, buf = audio.createBuffer(1, Math.ceil(audio.sampleRate * len), audio.sampleRate), d = buf.getChannelData(0);
+        for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / d.length, kind === 'cuff' ? 2 : 4);
+        const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+        src.buffer = buf; f.type = kind === 'cuff' ? 'bandpass' : 'lowpass'; f.frequency.value = kind === 'cuff' ? 4200 : 300; g.gain.value = kind === 'cuff' ? 0.5 : 1.2;
+        src.connect(f).connect(g).connect(audio.destination); src.start(t0 + i * 0.035);
+      }
+      if (kind === 'cuff') {                        // 마지막에 쇠 울림
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 3100; g.gain.setValueAtTime(0.05, t0 + 0.25); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.8);
+        o.connect(g).connect(audio.destination); o.start(t0 + 0.25); o.stop(t0 + 0.82);
+      }
+      return;
+    }
     const notes = { snap: [[900, 0, 0.05], [420, 0.03, 0.06]], pick: [[300, 0, 0.04]], good: [[520, 0, 0.12], [660, 0.12, 0.12], [880, 0.24, 0.25]], ring: [[1250, 0, 0.09], [980, 0.1, 0.09], [1250, 0.2, 0.09], [980, 0.3, 0.09], [1250, 0.4, 0.09], [980, 0.5, 0.12]], bump: [[140, 0, 0.09], [90, 0.04, 0.12]], siren: [[620, 0, 0.35], [830, 0.35, 0.35], [620, 0.7, 0.35], [830, 1.05, 0.4]], bad: [[220, 0, 0.2], [160, 0.18, 0.3]] }[kind];
     for (const [f, at, len] of notes) {
       const o = audio.createOscillator(), g = audio.createGain();

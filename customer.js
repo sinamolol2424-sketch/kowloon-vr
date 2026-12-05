@@ -109,5 +109,6 @@ export class Customer {
       this.bend('UpperArm' + k, a * 24 * w + br * 0.8, X);
       this.bend('LowerArm' + k, -(8 + Math.max(0, -a) * 14) * w - 4, X);
     }
+    this.extra?.(this);                             // 체포 장면처럼 잠깐 따로 움직일 때 (팔 뻗기 등)
   }
 }

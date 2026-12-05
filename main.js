@@ -225,7 +225,8 @@ async function load() {
   street.guns = guns;
   street.hurt = () => { fadeTo(() => {}); sound('bump'); };
   arrest = new Arrest({
-    camera, game, police, repair, say, buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
+    scene, camera, game, police, repair, say, feet, ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
+    buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
     end: text => game.end(text, '체포', false),
     onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다
       say('뿌리쳤다! 도망쳐!', 'good');
@@ -531,6 +532,7 @@ let yaw = 0, pitch = 0;
 const keys = new Set();
 // 노트북 VR 에뮬레이터용 키: V = 권총 꺼내기/넣기(오른손), Space = 쏘기 (헤드셋에서는 그립·방아쇠)
 addEventListener('keydown', e => {
+  if (renderer.xr.isPresenting && e.code === 'Space' && arrest?.active) { e.preventDefault(); arrest.press(); return; }
   if (!renderer.xr.isPresenting || !guns?.obj || e.repeat || game?.over) return;
   const right = hands.find(h => h.source?.handedness === 'right') || hands[1] || hands[0];
   if (e.code === 'KeyV') {
@@ -1049,6 +1051,7 @@ renderer.setAnimationLoop(() => {
     else {
       assemblyView(dt);
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      arrest?.view(camera);                       // 붙잡힐 때 화면 흔들림·밀쳐짐
       const x = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), z = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
       stillFor = x || z ? 0 : stillFor + dt;
       if (x || z) {
