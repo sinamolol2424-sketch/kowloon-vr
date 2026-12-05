@@ -509,6 +509,19 @@ function tickPortals() {
 // ---------- PC 조작 ----------
 let yaw = 0, pitch = 0;
 const keys = new Set();
+// 노트북 VR 에뮬레이터용 키: V = 권총 꺼내기/넣기(오른손), Space = 쏘기 (헤드셋에서는 그립·방아쇠)
+addEventListener('keydown', e => {
+  if (!renderer.xr.isPresenting || !guns?.obj || e.repeat || game?.over) return;
+  const right = hands.find(h => h.source?.handedness === 'right') || hands[1] || hands[0];
+  if (e.code === 'KeyV') {
+    if (guns.hand) { guns.holster(); return; }
+    if (guns.where === 'drawer' && !guns.nearDrawer(guns.feet().setY(guns.feet().y + 1))) { say('호신용 권총은 카운터 밑 서랍에 있다', 'bad'); return; }
+    if (right.held || right.part) { say('오른손을 비우고 꺼내세요', 'bad'); return; }
+    say(`호신용 권총 · ${guns.ammo}발 · Space 쏘기 · V 허리에 차기`, 'good');
+    guns.draw(right);
+  }
+  if (e.code === 'Space' && guns.hand) { e.preventDefault(); guns.fire(guns.hand); }
+});
 addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyQ' && !e.repeat && guns && !renderer.xr.isPresenting) guns.pcToggle(!held && !heldPart); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) { clickedAt = performance.now(); if (!arrest?.active && guns?.heldGun() && guns.fire()) return; toggleHeld(); } });
