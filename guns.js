@@ -16,7 +16,7 @@ export class Guns {
     this.ready = env.bench.whole('베르무트').then(g => {
       this.obj = g;
       g.userData = { kind: 'sidearm' };
-      g.scale.setScalar(0.6);                       // 조립대용으로 키운 모델을 손에 맞는 크기로
+      g.scale.setScalar(0.8);                       // 조립대용으로 키운 모델을 손에 맞는 크기로 (길이 약 39cm, 팀 요청으로 0.6→0.8)
       g.visible = false;
       this.scene.add(g);
       this.light = new THREE.PointLight(0xffc070, 0, 4, 2);
@@ -46,7 +46,7 @@ export class Guns {
   /** VR: 그립 — 서랍이나 허리 가까이면 쥔다 */
   vrGrab(hand, at) {
     if (!this.obj || this.where === 'hand') return false;
-    if (this.where === 'drawer' && at.distanceTo(DRAWER) < 0.6) { this.say(`호신용 권총 · ${this.ammo}발 · 놓으면 허리에 찬다`, 'good'); this.draw(hand); return true; }
+    if (this.where === 'drawer' && at.distanceTo(DRAWER) < 0.75) { this.say(`호신용 권총 · ${this.ammo}발 · 놓으면 허리에 찬다`, 'good'); this.draw(hand); return true; }
     if (this.where === 'hip' && at.distanceTo(this.hipAt()) < 0.38) { this.draw(hand); return true; }
     return false;
   }
@@ -55,8 +55,8 @@ export class Guns {
     this.where = 'hand';
     this.hand = hand;
     this.obj.visible = true;
-    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, -0.02, -0.06); this.obj.rotation.set(0, -Math.PI / 2, 0); }   // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z)
-    else { this.camera.add(this.obj); this.obj.position.set(0.22, -0.26, -0.62); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
+    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, 0.006, -0.088); this.obj.rotation.set(0, -Math.PI / 2, 0); }   // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z)
+    else { this.camera.add(this.obj); this.obj.position.set(0.19, -0.27, -0.68); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
     sound('pick');
   }
   holster(quiet) {
