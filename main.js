@@ -933,6 +933,14 @@ function tickVR(dt) {
   marker.visible = false;
   for (const h of hands) {
     if (h.part) tickFarPart(h, dt);
+    if (h.model?.userData.rigged) {                  // 손가락: 빈손은 펴고, 집으면 쥐고, 총을 쏠 때(방아쇠·Space) 더 쥔다
+      const btn = h.source?.gamepad?.buttons ?? [];
+      const gun = guns?.heldGun(h);
+      const full = h.held || h.part || gun || btn[1]?.pressed;
+      const want = (full ? HANDS.fist : HANDS.open) + (gun && btn[0]?.pressed ? HANDS.squeeze : 0);
+      const cur = h.model.userData.grip;
+      if (Math.abs(want - cur) > 0.005) h.model.userData.pose(cur + (want - cur) * Math.min(1, dt * 14));
+    }
     const axes = h.source?.gamepad?.axes ?? [];
     const x = axes[2] ?? axes[0] ?? 0, y = axes[3] ?? axes[1] ?? 0;
     const menu = h.source?.gamepad?.buttons?.[4]?.pressed;         // 왼손 X

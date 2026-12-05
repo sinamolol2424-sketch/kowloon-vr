@@ -68,6 +68,7 @@ export class Arrest {
       if (model) {                                   // 주인공 모델의 팔뚝·손 (원점 = 주먹 가운데, 팔뚝 +Z)
         const h = makeHand(model);
         h.position.z = -0.06;
+        h.userData.pose?.(0.4);                        // 수갑 찬 손은 주먹을 꽉 쥔다
         arm.add(h);
       } else arm.add(sl, wrist, hand, thumb);
       arm.userData.side = side;
