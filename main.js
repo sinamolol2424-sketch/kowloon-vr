@@ -933,13 +933,17 @@ function tickVR(dt) {
   marker.visible = false;
   for (const h of hands) {
     if (h.part) tickFarPart(h, dt);
-    if (h.model?.userData.rigged) {                  // 손가락: 빈손은 펴고, 집으면 쥐고, 총을 쏠 때(방아쇠·Space) 더 쥔다
+    if (h.model?.userData.rigged) {                  // 손가락: 빈손은 살짝 펴고, 집으면 쥐고, 총은 검지를 방아쇠에 걸었다가 쏠 때(Space) 당긴다
       const btn = h.source?.gamepad?.buttons ?? [];
       const gun = guns?.heldGun(h);
       const full = h.held || h.part || gun || btn[1]?.pressed;
-      const want = (full ? HANDS.fist : HANDS.open) + (gun && btn[0]?.pressed ? HANDS.squeeze : 0);
-      const cur = h.model.userData.grip;
-      if (Math.abs(want - cur) > 0.005) h.model.userData.pose(cur + (want - cur) * Math.min(1, dt * 14));
+      const want = full ? HANDS.fist : HANDS.open;
+      const wantIdx = gun ? (btn[0]?.pressed ? HANDS.trigger : HANDS.onTrigger) : want;
+      const u = h.model.userData, k = Math.min(1, dt * 14);
+      if (Math.abs(want - u.grip) > 0.005 || Math.abs(wantIdx - (u.idx ?? 0)) > 0.005) {
+        const g = u.grip + (want - u.grip) * k;
+        u.pose(g, g, (u.idx ?? 0) + (wantIdx - (u.idx ?? 0)) * k);
+      }
     }
     const axes = h.source?.gamepad?.axes ?? [];
     const x = axes[2] ?? axes[0] ?? 0, y = axes[3] ?? axes[1] ?? 0;
