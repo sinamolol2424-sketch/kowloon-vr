@@ -6,6 +6,25 @@ import { sound } from './ui.js';
 export const GUNPLAY = { pitch: -0.7, ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
+
+/** VR 손에 총을 바로 쥐게 한다: 총열(-X)이 손 앞, 손잡이(뒤쪽 아래)가 손바닥. obj 는 이미 hand.grip 의 자식 */
+export function poseInHand(obj) {
+  obj.rotation.set(0, 0, 0); obj.position.set(0, 0, 0);
+  obj.updateMatrixWorld(true);
+  const inv = obj.matrixWorld.clone().invert(), box = new THREE.Box3(), b = new THREE.Box3();
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.union(b.copy(o.geometry.boundingBox).applyMatrix4(inv.clone().multiply(o.matrixWorld)));
+  });
+  if (box.isEmpty()) return;
+  const len = box.max.x - box.min.x, hgt = box.max.y - box.min.y;
+  const hold = new THREE.Vector3(box.max.x - 0.22 * len, box.min.y + 0.25 * hgt, (box.min.z + box.max.z) / 2);   // 손잡이 자리
+  obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
+  const palm = new THREE.Vector3(0, -0.09, 0.04);
+  obj.position.copy(palm.sub(hold.multiply(obj.scale).applyEuler(obj.rotation)));
+}
+
 export class Guns {
   /** env: { scene, camera, bench, police, game, say, buzz(hand,k,ms), xr(), hands, pcHeld(), feet(), onShot(ray, shooter) } */
   constructor(env) {

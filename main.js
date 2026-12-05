@@ -12,7 +12,7 @@ import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
-import { Guns } from './guns.js';
+import { Guns, poseInHand } from './guns.js';
 import { Customer } from './customer.js';
 import { NAMES as NEIGHBOR_NAMES } from './dialogue.js';
 import { Routes } from './routes.js';
@@ -803,6 +803,7 @@ const hands = [0, 1].map(i => {
         gun.position.copy(grip.getWorldPosition(new THREE.Vector3()));
         hand.held = gun;
         grip.attach(gun);
+        poseInHand(gun);                              // 보관함에서 꺼낸 총은 바로 쥔 자세로
         buzz(hand, 0.4, 40);
       });
       return;
@@ -812,6 +813,7 @@ const hands = [0, 1].map(i => {
     if (best === repair?.item) repair.clearScrews();
     delete best.userData.fall;
     grip.attach(best);
+    if (best.userData.kind === 'gun') poseInHand(best);
     buzz(hand, 0.4, 40);
   });
   c.addEventListener('squeezeend', () => { if (guns?.hand === hand && !settings.toggle) { guns.holster(); return; } if (!settings.toggle) letGo(); });
@@ -902,7 +904,8 @@ function grabPointed(hand, t) {
     if (t.target === repair.item) repair.clearScrews();
     delete t.target.userData.fall;
     hand.grip.attach(t.target);
-    t.target.position.set(0, -0.06, -0.1);
+    if (t.target.userData.kind === 'gun') poseInHand(t.target);
+    else t.target.position.set(0, -0.06, -0.1);
   }
   buzz(hand, 0.5, 50);
 }
