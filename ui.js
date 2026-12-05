@@ -83,18 +83,21 @@ export const RAID = { w: 2386, h: 504, show: 4.5, title: '[급습]', big: 'DANGE
   red: '#ff0000', soft: '#fe7a61', stripe: 'rgba(152,0,0,.6)', gap: 'rgba(22,10,10,.9)', kr: 78 };
 export const ESCAPE = { title: '[도주 성공]', big: 'success', line: '경찰을 따돌렸습니다',
   color: '#28f1f1', bg: 'rgba(2,40,41,.92)' };
+/** 수리 완료 창 (팀 Figma 「상태창 › 수리 완료」 1404×347): 반투명 검정 판 + 청록 [수리 완료] / ○○에게 전달 */
+export const REPAIRED = { w: 1404, h: 347, show: 4, title: '[수리 완료]', line: name => `${name}에게 전달`,
+  color: '#28f1f1', bg: 'rgba(19,19,19,.6)' };
 let bannerFonts = null;
-function makeBanner(width, paint) {
+function makeBanner(width, paint, fw = RAID.w, fh = RAID.h) {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048; canvas.height = Math.round(2048 * RAID.h / RAID.w);
+  canvas.width = 2048; canvas.height = Math.round(2048 * fh / fw);
   const c = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * RAID.h / RAID.w), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, depthTest: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * fh / fw), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, depthTest: false }));
   mesh.renderOrder = 996;
   mesh.visible = false;
-  const k = canvas.width / RAID.w;
+  const k = canvas.width / fw;
   const words = (title, big, line, krColor, bigColor) => {   // [제목] / 큰 영문 / 안내 한 줄
     const W = canvas.width;
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -183,6 +186,28 @@ export function makeEscapePanel(width) {
     runner(c, k, W - 300 * k, H / 2 + 6 * k, 260 * k);
     words(ESCAPE.title, ESCAPE.big, ESCAPE.line, ESCAPE.color, ESCAPE.color);
   });
+}
+
+export function makeRepairedPanel(width) {
+  let who = '';
+  const mesh = makeBanner(width, (c, W, H, k) => {
+    const r = 5 * k;
+    c.fillStyle = REPAIRED.bg;
+    c.beginPath(); c.roundRect(0, 0, W, H, r); c.fill();
+    const g = c.createLinearGradient(0, 0, 0, H);                  // 안쪽 그림자(Figma inner shadow)
+    g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(0.18, 'rgba(0,0,0,0)'); g.addColorStop(0.82, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
+    c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, W, H, r); c.fill();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = REPAIRED.color;
+    c.shadowColor = 'rgba(40,241,241,.35)'; c.shadowBlur = 10 * k;
+    c.font = `600 ${50 * k}px "Pretendard", ${FONT}`;
+    c.fillText(REPAIRED.title, W / 2, H * 0.33);
+    c.font = `600 ${78 * k}px "Pretendard", ${FONT}`;
+    c.fillText(REPAIRED.line(who), W / 2, H * 0.66, W - 120 * k);
+  }, REPAIRED.w, REPAIRED.h);
+  const show = mesh.userData.show;
+  mesh.userData.show = (name, sec = REPAIRED.show) => { who = name; mesh.userData.redraw(); show(sec); };
+  return mesh;
 }
 
 let audio = null;

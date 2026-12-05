@@ -13,7 +13,7 @@ const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const SPOT = V(-3.15, -8.55), BENCH = V(0.9, -5.83);
 
 export class Repair {
-  /** env: { scene, loader, solid, game, police, street, shutter, say, feet, eye, grabbables, buzz } */
+  /** env: { onFixed(이름), scene, loader, solid, game, police, street, shutter, say, feet, eye, grabbables, buzz } */
   constructor(env) {
     Object.assign(this, env);
     this.cache = {};
@@ -157,6 +157,7 @@ export class Repair {
     this.item.userData.broken = false;
     sound('good');
     this.say(`${this.item.userData.name} 수리 완료 · 주인에게 돌려주세요`, 'good');
+    if (this.visitor) this.onFixed?.(this.visitor.name);            // 수리 완료 창 (main.js)
   }
   screwNear(p, reach = 0.22) {
     let best = null, d = reach;

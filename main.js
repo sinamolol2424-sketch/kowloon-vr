@@ -5,7 +5,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, makeEscapePanel, sound, loopClip, preloadSounds, won } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, sound, loopClip, preloadSounds, won } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -215,7 +215,7 @@ async function load() {
     trustOf: id => repair?.trust?.[id],
     addTrust: (id, n) => { if (repair?.trust?.[id] !== undefined) repair.addTrust(id, n); },
   });
-  repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); } });
+  repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); }, onFixed: name => repairedPanel.userData.show(name) });
   police.friends = () => repair.friends();
   guns = new Guns({
     scene, camera, bench, police, game, say, hands, feet,
@@ -845,6 +845,9 @@ camera.add(raidPanel);
 const escapePanel = makeEscapePanel(0.95);       // 탈출 창 (팀 Figma), 도주에 성공하면 결과판 위에 계속
 escapePanel.position.set(0, 0.17, -1.2);
 camera.add(escapePanel);
+const repairedPanel = makeRepairedPanel(0.55);    // 수리 완료 창 (팀 Figma), 4초
+repairedPanel.position.set(0, 0.12, -1.2);
+camera.add(repairedPanel);
 const overPanel = makePanel(1.1, 0.5, 768);
 overPanel.position.set(0, 0, -1.6);
 overPanel.visible = false;
@@ -1065,6 +1068,12 @@ renderer.setAnimationLoop(() => {
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
     bp.userData.fit = renderer.xr.isPresenting ? 1.65 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
     bp.userData.tick(dt);
+  }
+  if (repairedPanel.visible) {                              // 수리 완료 창은 작게: VR 0.9 m, PC 화면 폭 40%
+    const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
+    repairedPanel.userData.fit = renderer.xr.isPresenting ? 0.9 / 0.55 : Math.min(1.6, hw * 0.4 / 0.55);
+    repairedPanel.userData.tick(dt);
+    if (game?.over || arrest?.active || raidPanel.visible) repairedPanel.userData.hide();
   }
   const escaped = game?.over?.title === '탈출 성공';
   if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
