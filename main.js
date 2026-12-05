@@ -180,6 +180,7 @@ async function load() {
   const shutterModel = await loader.loadAsync('assets/shutter.glb').then(g => g.scene).catch(() => null);
   handModels = await loadHands(loader).catch(e => { console.error('hands', e); return null; });   // 주인공 팔뚝·손 (hands.js)
   for (const h of hands) dressHand(h);
+  const cuffKit = await loader.loadAsync('assets/cuffs.glb').then(g => g.scene).catch(() => null);   // 체포 수갑 (Tools/web_cuffs.py)
   shutter = new Shutter(scene, nav, map.shutter, shutterModel);
   const phone = (await loader.loadAsync('assets/phone.glb')).scene;
   game = new Game({
@@ -228,7 +229,7 @@ async function load() {
   street.guns = guns;
   street.hurt = () => { fadeTo(() => {}); sound('bump'); };
   arrest = new Arrest({
-    hands: handModels, scene, camera, game, police, repair, say, feet, ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
+    hands: handModels, cuffKit, scene, camera, game, police, repair, say, feet, ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
     buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
     end: text => game.end(text, '체포', false),
     onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다
@@ -830,10 +831,10 @@ const hands = [0, 1].map(i => {
 const wrist = makePanel(0.24, 0.15, 512);
 const panel = new SettingsPanel(applySettings);
 function attachWrist(hand) {
-  // 주인공 손 모델의 팔뚝 위 (주먹 가운데 = 손 공간 원점, 팔뚝은 뒤·위로 HANDS.tilt 만큼). 글자 위쪽이 손가락 쪽
-  wrist.position.set(0, 0.14, 0.13);
-  wrist.rotation.x = -1.75;
-  panel.mesh.position.set(0, 0.26, -0.1);
+  // 주먹 위에 떠 있는 판 (주먹 가운데 = 손 공간 원점). 손등보다 높이 띄워 손이 판을 뚫지 않게, 기울기는 처음 그대로
+  wrist.position.set(0.05, 0.13, 0.02);           // 몸 가운데 쪽으로 조금 (왼손에만 붙는다)
+  wrist.rotation.x = -0.5;
+  panel.mesh.position.set(0, 0.32, -0.1);         // 설정판(X)은 상태판보다 위
   panel.mesh.rotation.x = -0.35;
   hand.grip.add(wrist, panel.mesh);
 }

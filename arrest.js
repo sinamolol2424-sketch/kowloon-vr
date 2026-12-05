@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { sound } from './ui.js';
 import { makeHand } from './hands.js';
 
+export const CUFF = { scale: 0.06, ring: -0.2, chainLen: 1.37, wrist: 0.07, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 자물쇠 위치, 기울기
 export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0 };
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const SERIF = '"Nanum Myeongjo", "AppleMyungjo", "Batang", serif';
@@ -73,11 +74,32 @@ export class Arrest {
       fx.add(arm);
       return arm;
     });
+    const kit = this.cuffKit;                       // 수갑 모델 (cuffs.glb: 닫힌 cuff_a · 열린 cuff_b · 사슬 chain), 없으면 고리 도형
+    const part = name => {
+      const o = kit?.getObjectByName(name);
+      if (!o) return null;
+      const c = o.clone();
+      c.position.set(0, 0, 0);
+      c.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.castShadow = false; } });
+      return c;
+    };
     this.cuffs = this.arms.map(() => {
-      const c = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.011, 10, 28), metal);
+      const closed = part('cuff_a'), open = part('cuff_b');
+      if (!closed || !open) {
+        const c = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.011, 10, 28), metal);
+        fx.add(c);
+        return c;
+      }
+      const c = new THREE.Group();
+      for (const m of [closed, open]) { m.scale.setScalar(CUFF.scale); c.add(m); }
+      closed.position.y = -CUFF.ring * CUFF.scale;  // 고리 가운데가 손목에 오게 (자물쇠 상자는 아래)
+      open.visible = false;
+      c.userData = { closed, open };
       fx.add(c);
       return c;
     });
+    this.chainModel = part('chain');
+    if (this.chainModel) fx.add(this.chainModel);
     this.chain = Array.from({ length: 3 }, (_, i) => {
       const l = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0045, 6, 12), metal);
       l.rotation.y = i % 2 ? Math.PI / 2 : 0;
@@ -292,13 +314,15 @@ export class Arrest {
     // 수갑 한 짝씩: 경찰 손에 들려 오다가 손목에서 철컥
     const times = [1.0, 1.6];
     this.cuffs.forEach((cuf, i) => {
-      const arm = this.arms[i], at = arm.position.clone().add(new THREE.Vector3(0, 0, 0.01).applyEuler(arm.rotation));
+      const arm = this.arms[i], at = arm.position.clone().add(new THREE.Vector3(0, 0, CUFF.wrist).applyEuler(arm.rotation));
       const k = ease((t - (times[i] - 0.45)) / 0.45);
       const from = new THREE.Vector3(0.18, -0.05, -0.75);
       cuf.position.lerpVectors(from, at, k);
       cuf.rotation.copy(arm.rotation);
+      if (cuf.userData.closed) cuf.rotateX(CUFF.tilt);
       cuf.scale.setScalar(this.snapped[i] ? 1 : 1.35 - 0.35 * k);
       cuf.visible = t > times[i] - 0.5;
+      if (cuf.userData.closed) { cuf.userData.closed.visible = this.snapped[i]; cuf.userData.open.visible = !this.snapped[i]; }   // 경찰 손에서는 열린 수갑, 철컥 하면 닫힌다
       if (!this.snapped[i] && t >= times[i]) {
         this.snapped[i] = true;
         sound('cuff');
@@ -308,7 +332,16 @@ export class Arrest {
     });
     // 수갑 사이 쇠사슬
     const a = this.cuffs[0].position, b = this.cuffs[1].position;
-    this.chain.forEach((l, i) => { l.position.lerpVectors(a, b, (i + 1) / 4); l.position.y -= 0.012 * Math.sin((i + 1) / 4 * Math.PI); l.visible = this.cuffs[1].visible && this.cuffs[0].visible; });
+    this.chain.forEach((l, i) => { l.position.lerpVectors(a, b, (i + 1) / 4); l.position.y -= 0.012 * Math.sin((i + 1) / 4 * Math.PI); l.visible = !this.chainModel && this.cuffs[1].visible && this.cuffs[0].visible; });
+    if (this.chainModel) {                          // 수갑 모델의 사슬: 두 자물쇠 상자 사이를 잇는다
+      const lock = c => new THREE.Vector3(0, -CUFF.lock * CUFF.scale, 0).applyQuaternion(c.quaternion).multiplyScalar(c.scale.x).add(c.position);
+      const p = lock(this.cuffs[0]), q = lock(this.cuffs[1]), d = q.clone().sub(p);
+      const m = this.chainModel;
+      m.visible = this.cuffs[1].visible && this.cuffs[0].visible;
+      m.position.copy(p).add(q).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+      m.scale.set(CUFF.scale, Math.max(0.2, d.length()) / CUFF.chainLen, CUFF.scale);
+    }
     // 경찰 장갑 손: 지금 채우는 수갑을 쥐고 있다
     const cur = t < times[0] ? 0 : 1, cuf = this.cuffs[cur];
     this.glove.visible = t > 0.4 && t < 2.0;
