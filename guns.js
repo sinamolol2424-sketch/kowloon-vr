@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { sound } from './ui.js';
 
-export const GUNPLAY = { ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
+export const GUNPLAY = { pitch: -0.7, ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
 export class Guns {
@@ -55,7 +55,12 @@ export class Guns {
     this.where = 'hand';
     this.hand = hand;
     this.obj.visible = true;
-    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, 0.006, -0.088); this.obj.rotation.set(0, -Math.PI / 2, 0); }   // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z)
+    if (hand) {                                      // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z), 컨트롤러 쥔 각도만큼 GUNPLAY.pitch 숙임
+      hand.grip.add(this.obj);
+      this.obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
+      const palm = new THREE.Vector3(0, -0.09, 0.04), grip = new THREE.Vector3(0.16, -0.12, 0).multiplyScalar(this.obj.scale.x).applyEuler(this.obj.rotation);
+      this.obj.position.copy(palm.sub(grip));       // 손잡이는 늘 손바닥에
+    }
     else { this.camera.add(this.obj); this.obj.position.set(0.19, -0.27, -0.68); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
     sound('pick');
   }

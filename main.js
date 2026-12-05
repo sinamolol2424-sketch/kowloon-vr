@@ -417,21 +417,41 @@ function feet() {
   return p;
 }
 /** VR 에서 몸(헤드셋)을 직접 움직여 벽이나 바닥 밖으로 들어가면 되밀어 낸다 */
-const lastHead = new THREE.Vector3();
+const lastHead = new THREE.Vector3(), lastLocal = new THREE.Vector3();
 let headOk = false, wallFade = 0;
 function keepHeadInside(dt) {
   const h = new THREE.Vector3();
   camera.getWorldPosition(h);
-  const ok = groundAt(new THREE.Vector3(h.x, rig.position.y, h.z)) !== null && (!headOk || Math.abs(h.y - lastHead.y) > 1.5 || nav.cast(lastHead.x, lastHead.z, h.x, h.z) >= 1);
-  if (ok || !headOk) { if (ok) { lastHead.copy(h); headOk = true; } wallFade = Math.max(0, wallFade - dt * 3); return; }
-  rig.position.x += lastHead.x - h.x;              // 벽 안으로 들어간 만큼 몸 전체를 되돌린다
-  rig.position.z += lastHead.z - h.z;
-  wallFade = Math.min(0.85, wallFade + dt * 6);
+  const local = h.clone().sub(rig.position);
+  // 스틱·키보드로 걸은 건 tryMove 가 이미 바닥을 확인했다 → 머리가 몸(rig)에 대해 직접 움직였을 때만 잰다
+  // (예전엔 걸을 때마다 거친 격자로 다시 재서 좁은 복도·계단에서 깜박이며 되밀렸다)
+  const leaned = headOk ? Math.hypot(local.x - lastLocal.x, local.z - lastLocal.z) : 0;
+  let ok = true, near = true;
+  if (headOk && leaned > 0.01) {
+    ok = groundAt(new THREE.Vector3(h.x, rig.position.y, h.z)) !== null;
+    if (!ok) {                                       // 바닥 끝에서 20cm 까지 숙인 건 봐준다 (기준은 마지막으로 바닥 위였던 머리 자리 쪽)
+      const toward = feetOnRig().sub(h).setY(0), d = toward.length();
+      near = d < 0.2 || groundAt(new THREE.Vector3(h.x + toward.x / d * 0.2, rig.position.y, h.z + toward.z / d * 0.2)) !== null;
+    }
+  }
+  if (ok) { lastHead.copy(h); lastLocal.copy(local); headOk = true; }
+  if (ok || near) { wallFade = Math.max(0, wallFade - dt * 3); return; }
+  rig.position.x -= local.x - lastLocal.x;          // 머리가 벽 안으로 들어간 만큼만 몸을 되돌린다
+  rig.position.z -= local.z - lastLocal.z;
+  wallFade = Math.min(0.6, wallFade + dt * 4);
 }
+/** 머리를 숙이기 전 몸 중심 (rig 원점 + 마지막으로 괜찮았던 머리 위치) */
+function feetOnRig() { return rig.position.clone().add(lastLocal).setY(rig.position.y); }
 function tryMove(dx, dz) {
   if (arrest?.active) return;
   const f = feet();
-  for (const [x, z] of [[dx, dz], [dx, 0], [0, dz]]) {
+  // 정면이 막히면 축 방향, 그다음 30·60도 비스듬히(조금 짧게) → 바닥 물건·모서리에 닿아도 옆으로 미끄러져 지나간다
+  const tries = [[dx, dz], [dx, 0], [0, dz]];
+  for (const deg of [30, -30, 60, -60]) {
+    const a = deg * Math.PI / 180, c = Math.cos(a) * 0.8, si = Math.sin(a) * 0.8;
+    tries.push([dx * c - dz * si, dx * si + dz * c]);
+  }
+  for (const [x, z] of tries) {
     const y = groundAt(new THREE.Vector3(f.x + x, f.y, f.z + z));
     if (y === null || shutterBlocks(f, f.x + x, f.z + z) || street?.blocks(f, f.x + x, f.z + z)) continue;
     rig.position.x += x;
@@ -1045,5 +1065,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings };
+window.dev = { get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };
