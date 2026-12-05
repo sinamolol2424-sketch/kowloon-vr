@@ -2,6 +2,7 @@
 // → 내 두 손이 앞으로 끌려 나오고 수갑이 하나씩 철컥 → 밀쳐짐 → 암전 → 플래시 → 다음 날 신문
 import * as THREE from 'three';
 import { sound } from './ui.js';
+import { makeHand } from './hands.js';
 
 export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0 };
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -62,7 +63,12 @@ export class Arrest {
       hand.scale.set(0.048, 0.036, 0.058); hand.position.set(0, 0, -0.06);
       const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.035, 4, 8), skin);
       thumb.rotation.x = Math.PI / 2; thumb.position.set(-side * 0.038, 0.016, -0.06);
-      arm.add(sl, wrist, hand, thumb);
+      const model = this.hands?.[side < 0 ? 'L' : 'R'];
+      if (model) {                                   // 주인공 모델의 팔뚝·손 (원점 = 주먹 가운데, 팔뚝 +Z)
+        const h = makeHand(model);
+        h.position.z = -0.06;
+        arm.add(h);
+      } else arm.add(sl, wrist, hand, thumb);
       arm.userData.side = side;
       fx.add(arm);
       return arm;
