@@ -21,7 +21,7 @@ export function poseInHand(obj) {
   const len = box.max.x - box.min.x, hgt = box.max.y - box.min.y;
   const hold = new THREE.Vector3(box.max.x - 0.22 * len, box.min.y + 0.25 * hgt, (box.min.z + box.max.z) / 2);   // 손잡이 자리
   obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
-  const palm = new THREE.Vector3(0, -0.09, 0.04);
+  const palm = new THREE.Vector3(0, -0.015, 0.01);
   obj.position.copy(palm.sub(hold.multiply(obj.scale).applyEuler(obj.rotation)));
 }
 
@@ -77,7 +77,7 @@ export class Guns {
     if (hand) {                                      // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z), 컨트롤러 쥔 각도만큼 GUNPLAY.pitch 숙임
       hand.grip.add(this.obj);
       this.obj.rotation.set(GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
-      const palm = new THREE.Vector3(0, -0.09, 0.04), grip = new THREE.Vector3(0.16, -0.12, 0).multiplyScalar(this.obj.scale.x).applyEuler(this.obj.rotation);
+      const palm = new THREE.Vector3(0, -0.015, 0.01), grip = new THREE.Vector3(0.16, -0.12, 0).multiplyScalar(this.obj.scale.x).applyEuler(this.obj.rotation);
       this.obj.position.copy(palm.sub(grip));       // 손잡이는 늘 손바닥에
     }
     else { this.camera.add(this.obj); this.obj.position.set(0.19, -0.27, -0.68); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
