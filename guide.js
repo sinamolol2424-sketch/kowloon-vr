@@ -57,13 +57,14 @@ export class Guide {
     if (kind === 'gun') {
       const c = g.customers.find(x => x.code === code && x.state === 'waiting');
       if (c) return up ? [c.group.position.clone().setY(c.group.position.y + 1.55), '손님에게 건네기'] : stairs('손님에게', false);
-      return up ? stairs('총기 보관함으로', true) : [g.vaultPanel.position.clone().setY(g.vaultPanel.position.y + 0.4), '보관함에 넣기'];
+      const v = g.vaultOn(up);
+      return [v.panel.position.clone().setY(v.panel.position.y + 0.4), up ? '위층 보관함에 넣기' : '보관함에 넣기'];
     }
     const r = this.repair, v = r.visitor;
     if (kind === 'repair') return !up ? stairs('수리점으로', false) : held.userData.broken ? [r.benchAt.clone().setY(r.benchAt.y + 0.45), '수리 작업대에 놓기'] : v && [v.group.position.clone().setY(23.1), '돌려주기'];
     if (g.call) return up ? [g.phone.position.clone().setY(g.phone.position.y + 0.32), '전화 받기'] : null;
     const c = g.customers.find(x => x.state === 'waiting' && g.stock.includes(x.code));
-    if (c) return up ? stairs('보관함에서 총 꺼내기', true) : [g.vaultPanel.position.clone().setY(g.vaultPanel.position.y + 0.4), `'${c.code}' 꺼내기`];
+    if (c) { const v = g.vaultOn(up); return [v.panel.position.clone().setY(v.panel.position.y + 0.4), `'${c.code}' 꺼내기`]; }
     if (r.screws.length) return up ? [r.screws[0].position.clone().setY(r.screws[0].position.y + 0.15), '나사 조이기'] : null;
     if (r.item && up) return [r.item.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.35, 0)), r.item.userData.broken ? '수리할 물건 집기' : '고친 물건 집기'];
     if (v && v.state === 'waiting' && !v.given && up) return [v.group.position.clone().setY(23.1), '물건 받기'];

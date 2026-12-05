@@ -183,7 +183,7 @@ export class Street {
   neighbors() {
     const list = this.people.filter(p => p.state !== 'gone');
     const v = this.visitor?.();
-    if (v && v.state !== 'gone' && v.id) list.push(v);
+    if (v && v.state !== 'gone' && v.id && !(v.state === 'coming' && !v.given)) list.push(v);      // 가게로 걸어오는 의뢰인은 붙잡지 않는다
     return list;
   }
   level(id) { const t = this.trustOf?.(id) ?? 40; return t < 30 ? 0 : t < 60 ? 1 : 2; }

@@ -43,7 +43,10 @@ const rig = new THREE.Group();          // 발 위치. VR 에서는 헤드셋이
 const lift = new THREE.Group();         // 키 높이 설정
 rig.add(lift);
 lift.add(camera);
-let liftY = 0;
+let liftY = 0, crouchK = 0, crouchOn = false;          // 수그리기 (낮은 덕트)
+const CROUCH = 0.9;
+/** 6층 기는 덕트 안 (map.js 의 strip 자리): 저절로 수그린다 */
+function inDuct(p) { return p.y < 19 && Math.abs(p.x + 7.2) < 0.75 && Math.abs(p.z) < 4.6; }
 /** 노트북 VR 에뮬레이터에서만: 마우스로 헤드셋을 돌리다 생기는 옆 기울기(roll)를 없앤다. 머리 위치를 축으로 lift 를 돌려 화면을 수평으로 */
 const _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3();
 function levelView() {
@@ -52,7 +55,7 @@ function levelView() {
   _t.setFromEuler(_e.set(_e.x, _e.y, 0, 'YXZ'));
   lift.quaternion.copy(rig.quaternion).invert().multiply(_t).multiply(_q.copy(camera.quaternion).invert());
   _p.copy(camera.position).applyQuaternion(lift.quaternion);
-  lift.position.set(0, liftY, 0).add(camera.position).sub(_p);
+  lift.position.set(0, liftY - CROUCH * crouchK, 0).add(camera.position).sub(_p);
 }
 scene.add(rig);
 scene.add(new THREE.HemisphereLight(0xffe2b8, 0x3a3430, 1.7));
@@ -129,8 +132,18 @@ async function load() {
   scene.add(shop.scene);
   shop.scene.traverse(o => { const z = /^(z7|z6|zf|za)_/.exec(o.name) ?? /^(z7|z6|zf|za)_/.exec(o.parent?.name ?? ''); if (o.isMesh && z) zones[z[1]].push(o); });
   solid = shop.scene;
+  for (const o of zones.z7) if (/Slab|Floor_Tile/.test(o.name + ' ' + (o.parent?.name ?? ''))) o.userData.lid = true;
 
   bagModel = (await loader.loadAsync('assets/briefcase.glb')).scene;
+  // 위층 총기 보관함 모델 (건물 구울 때 빼고 웹이 따로 그린다, 자리는 map.json locker)
+  loader.loadAsync('assets/locker.glb').then(g => {
+    const L = map.locker ?? { p: [-3.2, 21.6, -15.76], yaw: 0 };
+    g.scene.position.fromArray(L.p);
+    g.scene.rotation.y = THREE.MathUtils.degToRad(L.yaw);
+    g.scene.scale.setScalar(L.scale ?? 0.978);
+    g.scene.traverse(o => { if (o.isMesh) { o.material.metalness = Math.min(o.material.metalness, 0.4); o.material.color?.multiplyScalar(0.55); } });
+    scene.add(g.scene);
+      }).catch(e => console.error(e));
   bench = new Bench({
     scene, loader, position: map.bench, say,
     onDone: (code, gun) => { gun.userData = { kind: 'gun', code }; grabbables.push(gun); game.assembled(code); if (renderer.xr.isPresenting) drop(gun); },
@@ -249,7 +262,7 @@ async function takeFromVault(give) {
   try {
     const gun = await bench.whole(code);
     gun.userData = { kind: 'gun', code };
-    gun.position.copy(game.vaultPanel.position);
+    gun.position.copy((game.vaultNear(feetAtHand()) ?? game.vaults[0]).panel.position);
     scene.add(gun);
     grabbables.push(gun);
     give(gun);
@@ -273,7 +286,7 @@ function begin() { preloadSounds(); if (game && game.nextCall === Infinity) { ga
 function applySettings() {
   renderer.toneMappingExposure = 0.95 * settings.bright;
   liftY = renderer.xr.isPresenting ? settings.height : 0;
-  lift.position.set(0, liftY, 0);
+  lift.position.set(0, liftY - CROUCH * crouchK, 0);
   lift.quaternion.identity();
   bench?.raise(renderer.xr.isPresenting ? settings.table : 0);
   toast.scale.setScalar(settings.text);
@@ -359,6 +372,18 @@ function feet() {
   if (renderer.xr.isPresenting) { camera.getWorldPosition(p); p.y = rig.position.y; } else p.copy(rig.position);
   return p;
 }
+/** VR 에서 몸(헤드셋)을 직접 움직여 벽이나 바닥 밖으로 들어가면 되밀어 낸다 */
+const lastHead = new THREE.Vector3();
+let headOk = false, wallFade = 0;
+function keepHeadInside(dt) {
+  const h = new THREE.Vector3();
+  camera.getWorldPosition(h);
+  const ok = groundAt(new THREE.Vector3(h.x, rig.position.y, h.z)) !== null && (!headOk || Math.abs(h.y - lastHead.y) > 1.5 || nav.cast(lastHead.x, lastHead.z, h.x, h.z) >= 1);
+  if (ok || !headOk) { if (ok) { lastHead.copy(h); headOk = true; } wallFade = Math.max(0, wallFade - dt * 3); return; }
+  rig.position.x += lastHead.x - h.x;              // 벽 안으로 들어간 만큼 몸 전체를 되돌린다
+  rig.position.z += lastHead.z - h.z;
+  wallFade = Math.min(0.85, wallFade + dt * 6);
+}
 function tryMove(dx, dz) {
   const f = feet();
   for (const [x, z] of [[dx, dz], [dx, 0], [0, dz]]) {
@@ -392,6 +417,7 @@ function aimedShutter() {
   return hit;
 }
 function goTo(point) {
+  headOk = false;                                  // 순간 이동한 뒤에는 새 자리부터 다시 잰다
   const f = feet();
   rig.position.x += point.x - f.x;
   rig.position.z += point.z - f.z;
@@ -438,7 +464,7 @@ function tickPortals() {
 // ---------- PC 조작 ----------
 let yaw = 0, pitch = 0;
 const keys = new Set();
-addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
+addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) { clickedAt = performance.now(); toggleHeld(); } });
 addEventListener('mouseup', e => { if (e.button === 0 && heldPart && document.pointerLockElement === renderer.domElement && performance.now() - clickedAt > 260) toggleHeld(); });   // 누른 채 끌어 놓기
@@ -807,6 +833,9 @@ function tickVR(dt) {
     const menu = h.source?.gamepad?.buttons?.[4]?.pressed;         // 왼손 X
     if (h.source?.handedness === 'left' && menu && !h.menu) panel.toggle();
     h.menu = menu;
+    const duck = h.source?.gamepad?.buttons?.[5]?.pressed || h.source?.gamepad?.buttons?.[3]?.pressed;   // B·Y 또는 스틱 누르기 = 수그리기
+    if (duck && !h.duck) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); }
+    h.duck = duck;
     const a = h.source?.gamepad?.buttons?.[4]?.pressed && h.source.handedness === 'right';      // 오른손 A = 경찰 매수
     if (a && !h.a) police?.bribe();
     h.a = a;
@@ -826,7 +855,7 @@ function tickVR(dt) {
       look.y = 0;
       look.normalize();
       const side = new THREE.Vector3(-look.z, 0, look.x);
-      tryMove((side.x * x - look.x * y) * settings.speed * dt, (side.z * x - look.z * y) * settings.speed * dt);
+      tryMove((side.x * x - look.x * y) * settings.speed * (crouchK > 0.5 ? 0.55 : 1) * dt, (side.z * x - look.z * y) * settings.speed * (crouchK > 0.5 ? 0.55 : 1) * dt);
     }
     h.target = null;
     h.look = (h.look ?? 0) - dt;
@@ -856,7 +885,7 @@ let viewK = 0, stillFor = 0, wasView = false;
 function assemblyView(dt) {
   const on = bench.active && bench.near(feetAtHand()) && stillFor > 0.35;
   viewK = THREE.MathUtils.damp(viewK, on ? 1 : 0, 5, dt);
-  const eye = new THREE.Vector3(0, EYE, 0);
+  const eye = new THREE.Vector3(0, EYE - CROUCH * crouchK, 0);
   if (viewK > 0.002) {
     const spot = bench.stage.localToWorld(new THREE.Vector3(0, 1.12, 0.62)).sub(rig.position);
     eye.lerp(spot, viewK);
@@ -896,12 +925,17 @@ function hintText() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
+  {                                                     // 수그리기: VR 은 B·Y·스틱, PC 는 C·Ctrl 누르는 동안, 덕트 안은 저절로
+    const want = crouchOn || (!renderer.xr.isPresenting && (keys.has('KeyC') || keys.has('ControlLeft'))) || (map && inDuct(feet()));
+    const k = THREE.MathUtils.damp(crouchK, want ? 1 : 0, 9, dt);
+    if (Math.abs(k - crouchK) > 1e-4) { crouchK = k; if (renderer.xr.isPresenting) { lift.position.y = liftY - CROUCH * crouchK; } }
+  }
   tickSounds(dt);
   tickDoors(dt);
   if (map && floor && guide) {
     if ($('start').hidden || renderer.xr.isPresenting) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
-    for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up);
+    for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up || o.userData.lid);   // 지하에서도 7층 바닥판(지하 천장)은 보인다
     routes.tick();
     drawStatus();
     if (street.open) {                              // 고르려는 선택지를 밝게
@@ -916,6 +950,8 @@ renderer.setAnimationLoop(() => {
     if (renderer.xr.isPresenting) {
       if (!HEADSET) levelView();
       tickVR(dt);
+      keepHeadInside(dt);
+      if (!fade) { veil.visible = wallFade > 0.01; veil.material.opacity = wallFade; }
       if (gaze.visible && toastLeft <= 0) { const t = hintText(); if (t) { say(t); toastLeft = 0.25; } }
       else if (toastLeft <= 0 && !hands.some(h => h.held || h.part)) { const w = routes.near(); if (w) { say(`그립 버튼 · ${w.label}`); toastLeft = 0.35; } }
     }
@@ -925,7 +961,7 @@ renderer.setAnimationLoop(() => {
       const x = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), z = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
       stillFor = x || z ? 0 : stillFor + dt;
       if (x || z) {
-        const v = new THREE.Vector3(x, 0, z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiplyScalar((keys.has('ShiftLeft') ? 4 : 2.4) * dt);
+        const v = new THREE.Vector3(x, 0, z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiplyScalar((crouchK > 0.5 ? 1.2 : keys.has('ShiftLeft') ? 4 : 2.4) * dt);
         tryMove(v.x, v.z);
       }
       $('hint').textContent = toastLeft > 0 ? toastText : hintText();

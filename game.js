@@ -24,6 +24,15 @@ export class Game {
     this.vaultFront = V(this.map.bench).sub(this.vaultAt).setY(0).normalize();
     this.vaultPanel.position.addScaledVector(this.vaultFront, 0.85);
     this.vaultPanel.lookAt(this.vaultPanel.position.clone().add(this.vaultFront));
+    // 위층 총기 보관함 (작업실 다락 계단 아래): 지하 보관함과 같은 칸. 지하에서 넣고 위층에서 꺼낸다
+    const L = this.map.locker ?? { p: [-3.2, 21.6, -15.76], yaw: 0 };
+    this.lockerAt = V(L.p);
+    const front = new THREE.Vector3(Math.sin(THREE.MathUtils.degToRad(L.yaw)), 0, Math.cos(THREE.MathUtils.degToRad(L.yaw)));
+    this.upperPanel = makePanel(0.55, 0.31, 640);
+    this.upperPanel.position.copy(this.lockerAt).addScaledVector(front, 0.45).y += 2.25;
+    this.upperPanel.lookAt(this.upperPanel.position.clone().add(front));
+    this.scene.add(this.upperPanel);
+    this.vaults = [{ at: this.vaultAt.clone(), panel: this.vaultPanel }, { at: this.lockerAt.clone().addScaledVector(front, 0.3).setY(this.lockerAt.y + 1), panel: this.upperPanel }];
     this.customers = [];
     this.reset();
   }
@@ -130,7 +139,11 @@ export class Game {
   }
 
   // ---------- 총기 보관함 ----------
-  nearVault(p) { return Math.abs(p.y - this.vaultAt.y) < 1.6 && Math.hypot(p.x - this.vaultAt.x, p.z - this.vaultAt.z) < 2.2; }
+  /** 가까운 총기 보관함 (지하 또는 위층). 없으면 null */
+  vaultNear(p, reach = 2.2) { return this.vaults.find(v => Math.abs(p.y - v.at.y) < 1.6 && Math.hypot(p.x - v.at.x, p.z - v.at.z) < reach) ?? null; }
+  nearVault(p) { return !!this.vaultNear(p); }
+  /** 이 층의 보관함 */
+  vaultOn(up) { return this.vaults[up ? 1 : 0]; }
   store(code) {
     this.stock.push(code);
     sound('snap');
@@ -156,6 +169,7 @@ export class Game {
     if (!kinds.length) lines.push({ text: '비어 있음', size: 34, color: '#b8a98a' });
     for (const c of kinds) lines.push({ text: `${c} ${GUNS[c].title} × ${this.stock.filter(s => s === c).length}`, size: 34 });
     this.vaultPanel.userData.set(lines);
+    this.upperPanel.userData.set([{ ...lines[0], text: '총기 보관함 (위층)' }, ...lines.slice(1), { text: '지하 보관함과 같은 칸', size: 26, color: '#b8a98a' }]);
   }
 
   // ---------- 손님 ----------
