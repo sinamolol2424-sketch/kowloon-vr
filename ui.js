@@ -1,6 +1,9 @@
 // 글자판(VR 안에서 보이는 글자)과 소리
 import * as THREE from 'three';
 
+/** 돈 표시 (12/6 팀: 단위 ₩, 시세는 HK$×100 — 1980년대 HK$1 ≈ ₩100) */
+export const won = n => `₩ ${Math.round(n).toLocaleString('en-US')}`;
+
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
 /** 여러 줄 글자를 그리는 판. set([{text,size,color}...]) */
@@ -71,6 +74,81 @@ export function makeCallPanel(width) {
     .load().then(f => { document.fonts.add(f); return f; }).catch(() => null);
   callFont.then(draw);
   mesh.userData.setKey = k => { if (k !== key) { key = k; draw(); } };
+  return mesh;
+}
+
+/** 급습 창 (팀 Figma 「상태창 › 급습 창」 2386×504): 빨간 사선 띠 + 경고 삼각형 둘 + [급습] / DANGER / 안내 한 줄.
+ *  영문 Black Ops One(OFL)·한글 Pretendard SemiBold 는 CDN 에서 읽는다(못 읽으면 비슷한 굵은 글꼴). show() 하면 RAID.show 초 동안 보였다가 사라진다 */
+export const RAID = { w: 2386, h: 504, show: 4.5, title: '[급습]', big: 'DANGER', line: '경찰을 피해 도주 루트로 탈출하세요',
+  red: '#ff0000', soft: '#fe7a61', stripe: 'rgba(152,0,0,.6)', gap: 'rgba(22,10,10,.9)', kr: 78 };   // kr: 한글 글자 크기(Figma 62 → VR 에서 읽히게 1.25배)
+let raidFonts = null;
+export function makeRaidPanel(width) {
+  const height = width * RAID.h / RAID.w;
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048; canvas.height = Math.round(2048 * RAID.h / RAID.w);
+  const c = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, depthTest: false }));
+  mesh.renderOrder = 996;
+  mesh.visible = false;
+  const k = canvas.width / RAID.w;
+  const tri = (cx, cy, s) => {                       // 둥근 모서리 경고 삼각형 + 빛 번짐 + 느낌표
+    c.save();
+    c.shadowColor = 'rgba(255,40,30,.9)'; c.shadowBlur = 40 * k;
+    c.fillStyle = '#ef3b2d'; c.strokeStyle = '#ef3b2d'; c.lineJoin = 'round'; c.lineWidth = s * 0.16;
+    c.beginPath(); c.moveTo(cx, cy - s * 0.5); c.lineTo(cx + s * 0.56, cy + s * 0.45); c.lineTo(cx - s * 0.56, cy + s * 0.45); c.closePath();
+    c.fill(); c.stroke();
+    c.shadowBlur = 0; c.fillStyle = '#7a0b06';
+    c.beginPath(); c.roundRect(cx - s * 0.055, cy - s * 0.2, s * 0.11, s * 0.36, s * 0.05); c.fill();
+    c.beginPath(); c.arc(cx, cy + s * 0.29, s * 0.065, 0, Math.PI * 2); c.fill();
+    c.restore();
+  };
+  const draw = () => {
+    const W = canvas.width, H = canvas.height;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = RAID.gap; c.fillRect(0, 0, W, H);
+    c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();          // 45도 사선 띠
+    c.fillStyle = RAID.stripe;
+    const band = 130 * k;
+    for (let x = -H; x < W + H; x += band * 2) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + band, H); c.lineTo(x + band + H, 0); c.lineTo(x + H, 0); c.closePath(); c.fill(); }
+    c.restore();
+    tri(300 * k, H / 2, 250 * k);
+    tri(W - 300 * k, H / 2, 250 * k);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = RAID.soft;
+    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
+    c.fillText(RAID.title, W / 2, 92 * k);
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 12 * k;
+    c.fillStyle = RAID.red;
+    c.font = `${144 * 1.25 * k}px "Black Ops One", Impact, "Arial Black", sans-serif`;
+    c.fillText(RAID.big, W / 2, 245 * k, W - 900 * k);
+    c.restore();
+    c.fillStyle = RAID.soft;
+    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
+    c.fillText(RAID.line, W / 2, 412 * k, W - 760 * k);
+    texture.needsUpdate = true;
+  };
+  raidFonts ??= Promise.all([
+    new FontFace('Black Ops One', 'url(https://cdn.jsdelivr.net/fontsource/fonts/black-ops-one@latest/latin-400-normal.woff2)'),
+    new FontFace('Pretendard', 'url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-SemiBold.woff2)', { weight: '600' }),
+  ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null)));
+  draw();
+  raidFonts.then(draw);
+  let left = 0;
+  mesh.userData.fit = 1;                            // PC 는 화면 폭에 맞춰 main.js 가 바꾼다
+  mesh.userData.show = () => { left = RAID.show; mesh.visible = true; };
+  mesh.userData.hide = () => { left = 0; mesh.visible = false; };
+  mesh.userData.tick = dt => {                       // 처음엔 살짝 크게 튀어나왔다가, 끝날 때 흐려진다
+    if (left <= 0) return;
+    left -= dt;
+    const t = RAID.show - left;
+    mesh.scale.setScalar(mesh.userData.fit * (1 + 0.12 * Math.max(0, 1 - t / 0.25)));
+    mesh.material.opacity = Math.min(1, left / 0.6) * (0.85 + 0.15 * Math.abs(Math.sin(t * 6)));
+    if (left <= 0) mesh.visible = false;
+  };
   return mesh;
 }
 

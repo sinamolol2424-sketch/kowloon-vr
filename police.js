@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { Customer } from './customer.js';
 import { Nav, F7 } from './nav.js';
-import { makePanel, sound } from './ui.js';
+import { makePanel, sound, won } from './ui.js';
 
-export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 2000, bribeTime: 10 };
+export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 200000, bribeTime: 10 };
 const NAMES = ['평시', '감시', '순찰', '급습'];
 const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const WEST = V(-12.5, -4.0), EAST = V(8, -4.0), FRONT = V(-2.76, -4.13), PANE = V(-0.95, -4.0), PEEK = V(-3.65, -4.2), DESK = V(0.5, -8.4), INSIDE = V(-2.25, -7.05), WORK = V(-3.0, -9.3);
@@ -190,7 +190,7 @@ export class Police {
       const friends = this.friends?.() ?? [];
       this.siren = POLICE.siren + friends.length * 5;              // 신뢰도 60 이상인 이웃이 시간을 벌어 준다
       this.beat = 0;
-      this.say(friends.length ? `급습! 이웃 ${friends.length}명이 시간을 벌어 준다 · 비밀 작업실 탈출구로` : '급습! 비밀 작업실 철문 너머 탈출구로 도망치세요', 'bad');
+      if (friends.length) this.say(`이웃 ${friends.length}명이 시간을 벌어 준다 · 추격까지 ${this.siren}초`, 'good');   // 급습 알림은 급습 창(main.js raidPanel)이 띄운다
       this.onRaid();
     }
     if (this.phase) sound('bad');
@@ -212,7 +212,7 @@ export class Police {
   }
   bribe() {
     if (!this.raid || this.bribed || !this.cops.length) return;
-    if (this.game.money < POLICE.bribe) { this.say(`매수할 돈이 없다 · HK$ ${POLICE.bribe}`, 'bad'); return; }
+    if (this.game.money < POLICE.bribe) { this.say(`매수할 돈이 없다 · ${won(POLICE.bribe)}`, 'bad'); return; }
     this.game.money -= POLICE.bribe;
     this.bribed = true;
     for (const c of this.cops) c.pause = POLICE.bribeTime;

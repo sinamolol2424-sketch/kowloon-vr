@@ -3,11 +3,11 @@
 import * as THREE from 'three';
 import { sound } from './ui.js';
 import { makeHand } from './hands.js';
+import { loadPaper, drawNewspaper, PAPER_SIZE } from './paper.js';
 
-export const CUFF = { scale: 0.06, ring: -0.2, chainLen: 1.37, wrist: 0.07, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 자물쇠 위치, 기울기
-export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0 };
+export const CUFF = { scale: 0.053, ring: 0.2, chainLen: 1.37, wrist: 0.07, up: 0.035, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 팔뚝 가운데 높이(m), 자물쇠 위치, 기울기
+export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78 };   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-const SERIF = '"Nanum Myeongjo", "AppleMyungjo", "Batang", serif';
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const ease = t => 1 - Math.pow(1 - THREE.MathUtils.clamp(t, 0, 1), 3);
 const SHOUTS = ['“꼼짝 마! 경찰이다!”', '“움직이지 마!”', '“손 들어!”'];
@@ -18,11 +18,12 @@ export class Arrest {
     Object.assign(this, env);
     // 신문 (가운데 큰 판)
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 1200; this.canvas.height = 900;
+    this.canvas.width = PAPER_SIZE.w; this.canvas.height = PAPER_SIZE.h + PAPER_SIZE.bar;
+    this.kit = null; loadPaper().then(k => { this.kit = k; });
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, toneMapped: false, fog: false, depthTest: false }));
-    this.board.position.set(0, -0.02, -1.45);
+    this.board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2 * (PAPER_SIZE.h + PAPER_SIZE.bar) / PAPER_SIZE.w), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, toneMapped: false, fog: false, depthTest: false }));
+    this.board.position.set(0, -0.03, -ARREST.paperDist);   // 신문: 눈앞 가까이 크게 (화면 절반 넘게 가림, 팀 요청 12/6)
     this.board.renderOrder = 998;
     this.board.visible = false;
     this.camera.add(this.board);
@@ -93,6 +94,10 @@ export class Arrest {
       }
       const c = new THREE.Group();
       for (const m of [closed, open]) { m.scale.setScalar(CUFF.scale); c.add(m); }
+      // cuffs.glb 의 고리 면은 XZ(구멍 축 Y), 닫힌 수갑 자물쇠는 -Z, 열린 수갑은 -X 쪽.
+      // 수갑 공간: 구멍 축 = Z(팔뚝), 자물쇠 = 아래(-Y) 가 되게 돌린다.
+      closed.rotation.set(-Math.PI / 2, 0, 0);
+      open.rotation.set(-Math.PI / 2, 0, Math.PI / 2, 'ZYX');
       closed.position.y = -CUFF.ring * CUFF.scale;  // 고리 가운데가 손목에 오게 (자물쇠 상자는 아래)
       open.visible = false;
       c.userData = { closed, open };
@@ -238,6 +243,7 @@ export class Arrest {
   tick(dt) {
     if (!this.state) return;
     this.t += dt;
+    if (this.state === 'paper') this.fitPaper();
     const me = this.feet();
     this.shake = Math.max(0, this.shake - dt * 1.6);
     if (this.state === 'grab' || this.state === 'struggle' || this.state === 'cuff') {
@@ -300,14 +306,24 @@ export class Arrest {
     this.glare.material.opacity = 0.75 + Math.sin(this.t * 9) * 0.08;
   }
   /** 수갑: 0~0.5 두 손이 끌려 나옴 → 1.0 왼쪽 철컥 → 1.6 오른쪽 철컥 → 2.2 밀쳐짐 → 2.7~ 암전 */
+  /** 신문 거리: VR 은 눈앞 paperDist, PC 는 창 비율에 맞춰 신문 전체가 화면의 92% 안에 꽉 차게 */
+  fitPaper() {
+    const p = this.board.geometry.parameters, cam = this.camera;
+    let d = ARREST.paperDist;
+    if (!this.xr() && cam.isPerspectiveCamera) {
+      const tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.92;
+      d = Math.max(p.height / 2 / tv, p.width / 2 / (tv * cam.aspect));
+    }
+    this.board.position.z = -d;
+  }
   tickCuff() {
     const t = this.t;
     const up = ease(t / 0.5);
-    const wrist = side => new THREE.Vector3(side * 0.06, -0.16, -0.43);
+    const wrist = side => new THREE.Vector3(side * 0.085, -0.16, -0.43);   // 두 손목 사이 = 수갑 사슬 길이쯤
     for (const arm of this.arms) {
       const sd = arm.userData.side, w = wrist(sd);
       arm.position.set(w.x + sd * 0.12 * (1 - up), w.y - 0.25 * (1 - up), w.z + 0.05 * (1 - up));
-      arm.rotation.set(0.6, -sd * 0.3, sd * 0.15);   // 팔뚝이 화면 아래에서 올라온다
+      arm.rotation.set(0.6, sd * 0.25, sd * 0.15);   // 팔뚝이 화면 아래에서 올라온다 (팔꿈치는 바깥, 손목은 가운데로 모임)
       if (this.shoved) arm.position.y -= Math.min(0.2, (t - 2.2) * 0.5);
     }
     const tremble = Math.sin(t * 40) * 0.003;
@@ -315,7 +331,7 @@ export class Arrest {
     // 수갑 한 짝씩: 경찰 손에 들려 오다가 손목에서 철컥
     const times = [1.0, 1.6];
     this.cuffs.forEach((cuf, i) => {
-      const arm = this.arms[i], at = arm.position.clone().add(new THREE.Vector3(0, 0, CUFF.wrist).applyEuler(arm.rotation));
+      const arm = this.arms[i], at = arm.position.clone().add(new THREE.Vector3(0, CUFF.up, CUFF.wrist).applyEuler(arm.rotation));
       const k = ease((t - (times[i] - 0.45)) / 0.45);
       const from = new THREE.Vector3(0.18, -0.05, -0.75);
       cuf.position.lerpVectors(from, at, k);
@@ -386,65 +402,14 @@ export class Arrest {
     this.barTex.needsUpdate = true;
   }
 
+  /** 팀 디자인 신문 (paper.js). 이미지·글꼴이 아직 안 읽혔으면 다 읽힌 뒤 다시 그린다 */
   drawPaper() {
-    const g = this.game, c = this.canvas.getContext('2d'), W = 1200, H = 900;
-    const made = g.made ?? 0, sold = g.sold ?? 0, money = g.money ?? 0, sec = Math.round(g.time ?? 0);
-    const headline = this.police.shots ? '구룡성채 총격전… 수리점 주인 체포' : money >= 8000 || sold >= 5 ? '구룡성채 ‘총기 왕’ 수리점 주인 검거'
-      : sold >= 2 ? '라디오 수리점 뒷방서 총기 밀매… 주인 체포'
-      : made >= 1 ? '수리점 지하에서 총기 조립하던 주인 덜미' : '서툰 밀매 시작하자마자… 수리점 주인 체포';
-    const trust = this.repair?.trust ?? {}, ids = Object.keys(trust).sort((a, b) => trust[b] - trust[a]);
-    const NAMES = { junk: '고물상 주인', food: '음식점 주인', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인' };
-    const best = ids[0], worst = ids[ids.length - 1];
-    const quote = best && trust[best] >= 60 ? [`“착실한 사람이었는데… 믿을 수가 없어요.”`, `— 이웃 ${NAMES[best]}`] : worst ? [`“밤마다 지하에서 뭘 두드리더라고.”`, `— 이웃 ${NAMES[worst]}`] : ['', ''];
-    // 신문지
-    c.clearRect(0, 0, W, H);
-    c.save(); c.translate(W / 2, H / 2); c.rotate(-0.025); c.translate(-W / 2, -H / 2);
-    c.fillStyle = '#e8dfc8'; c.fillRect(30, 20, W - 60, H - 40);
-    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; c.fillRect(30 + Math.random() * (W - 60), 20 + Math.random() * (H - 40), 2, 2); }
-    c.fillStyle = '#1b1712'; c.textAlign = 'center';
-    c.font = `900 92px ${SERIF}`; c.fillText('九龍日報', W / 2, 115);
-    c.font = `500 26px ${FONT}`; c.fillText('구룡일보 · 1986년 12월 6일 토요일 · 제 4,812호 · 30센트', W / 2, 155);
-    c.fillRect(60, 172, W - 120, 5); c.fillRect(60, 182, W - 120, 2);
-    c.font = `900 58px ${FONT}`; wrap(c, headline, W / 2, 255, W - 140, 66);
-    // 범인 사진 (키 재는 벽)
-    const px = 70, py = 340, pw = 420, ph = 470;
-    c.fillStyle = '#b9b2a0'; c.fillRect(px, py, pw, ph);
-    c.strokeStyle = '#4a4438'; c.lineWidth = 2; c.font = `500 18px ${FONT}`; c.textAlign = 'left'; c.fillStyle = '#4a4438';
-    for (let i = 0; i <= 10; i++) { const y = py + 30 + i * 42; c.beginPath(); c.moveTo(px, y); c.lineTo(px + pw, y); c.stroke(); c.fillText(`${200 - i * 5}`, px + 8, y - 4); }
-    c.fillStyle = '#26221c';                                   // 머리·어깨 그림자
-    c.beginPath(); c.ellipse(px + pw / 2, py + 175, 70, 86, 0, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.moveTo(px + 70, py + ph); c.quadraticCurveTo(px + 90, py + 270, px + pw / 2, py + 262); c.quadraticCurveTo(px + pw - 90, py + 270, px + pw - 70, py + ph); c.fill();
-    c.fillStyle = '#0f0d0a'; c.fillRect(px + 95, py + 340, pw - 190, 74);
-    c.fillStyle = '#f2ead6'; c.textAlign = 'center'; c.font = `bold 26px ${FONT}`; c.fillText('九龍城 警署', px + pw / 2, py + 370);
-    c.font = `bold 24px ${FONT}`; c.fillText(`No. 86-${String(1000 + Math.floor(Math.random() * 9000))}`, px + pw / 2, py + 400);
-    c.strokeStyle = '#1b1712'; c.lineWidth = 6; c.strokeRect(px, py, pw, ph);
-    // 기사
-    c.textAlign = 'left'; c.fillStyle = '#1b1712';
-    const tx = 530, tw = W - tx - 80;
-    c.font = `bold 32px ${FONT}`; c.fillText('경찰 “수리점은 위장이었다”', tx, 375);
-    c.font = `500 27px ${FONT}`;
-    let y = wrap(c, `${this.text}. 경찰에 따르면 주인은 낮에는 라디오와 선풍기를 고치고, 밤에는 지하 작업실에서 조직의 총기를 조립해 팔아 온 것으로 드러났다.`, tx, 425, tw, 38, 'left');
-    c.fillRect(tx, y + 6, tw, 2);
-    c.font = `bold 28px ${FONT}`;
-    const rows = [['조립한 총', `${made}정`], ['판 총', `${sold}정`], ['번 돈', `HK$ ${money.toLocaleString()}`], ['버틴 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`]];
-    rows.forEach(([a, b], i) => { c.fillText(a, tx, y + 50 + i * 40); c.textAlign = 'right'; c.fillText(b, tx + tw, y + 50 + i * 40); c.textAlign = 'left'; });
-    y += 50 + rows.length * 40;
-    if (quote[0]) { c.font = `italic 500 26px ${FONT}`; y = wrap(c, quote[0], tx, y + 10, tw, 34, 'left'); c.font = `500 22px ${FONT}`; c.fillText(quote[1], tx, y + 4); }
-    c.restore();
-    c.fillStyle = 'rgba(20,14,8,.85)'; c.fillRect(0, H - 70, W, 70);
-    c.fillStyle = '#ffd79a'; c.textAlign = 'center'; c.font = `bold 38px ${FONT}`;
-    c.fillText('[R] 또는 방아쇠 — 수리점으로 돌아가 다시 하기', W / 2, H - 22);
+    const g = this.game, c = this.canvas.getContext('2d');
+    const d = { reason: this.text, shots: this.police.shots ?? 0, made: g.made ?? 0, sold: g.sold ?? 0, money: g.money ?? 0,
+      time: g.time ?? 0, trust: this.repair?.trust ?? {}, place: this.place?.() ?? '' };
+    this.story = drawNewspaper(c, d, this.kit);
     this.tex.needsUpdate = true;
+    if (!this.kit) loadPaper().then(k => { this.kit = k; if (this.state === 'paper') { drawNewspaper(c, { ...d }, k); this.tex.needsUpdate = true; } });
   }
 }
 
-function wrap(c, text, x, y, width, line, align = 'center') {
-  c.textAlign = align;
-  let row = '';
-  for (const ch of text) {
-    if (c.measureText(row + ch).width > width && row) { c.fillText(row, x, y); y += line; row = ch.trimStart(); }
-    else row += ch;
-  }
-  if (row) { c.fillText(row, x, y); y += line; }
-  return y;
-}

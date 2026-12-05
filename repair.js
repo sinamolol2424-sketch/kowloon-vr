@@ -1,11 +1,11 @@
 // 이웃의 수리 의뢰: 물건 받기 → 수리 작업대에 놓기 → 나사 3개 조이기 → 돌려주기. 신뢰도가 60 이상이면 급습 때 도와준다
 import * as THREE from 'three';
 import { Customer } from './customer.js';
-import { makePanel, sound, playClip } from './ui.js';
+import { makePanel, sound, playClip, won } from './ui.js';
 
 /** 이웃의 집 (방 가운데, 웹 좌표) — 물건을 맡기면 여기로 돌아가 기다린다 */
 const HOMES = { junk: [-11.21, -8.64], food: [7.02, -7.92], clinic: [-13.68, 8.55], resident: [-7.38, 10.26], dealer: [0.27, 12.06], gamble: [8.37, 8.96] };
-export const REPAIR = { turns: 1, first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 300, late: 10, missed: 5, open: 60, help: 5 };
+export const REPAIR = { turns: 1, first: 35, gapMin: 50, gapMax: 80, wait: 60, time: 100, trust: 20, pay: 30000, late: 10, missed: 5, open: 60, help: 5 };
 const ITEMS = { '선풍기': 'fan_goldstar', '전화기': 'phone_soviet', '알람시계': 'alarm_clock', '카메라': 'camera', '카세트 녹음기': 'tape_recorder' };
 const START = { junk: 40, food: 20, dealer: 0, clinic: 20, gamble: 0 };
 export const NAMES = { junk: '고물상 주인', food: '음식점 주인', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인' };
@@ -171,7 +171,7 @@ export class Repair {
     this.game.money += REPAIR.pay;
     this.addTrust(v.id, REPAIR.trust);
     sound('good');
-    this.say(`${v.name} 신뢰도 ${this.trust[v.id]} · HK$ ${REPAIR.pay}${this.trust[v.id] >= REPAIR.open ? ' · 급습 때 도와준다' : ''}`, 'good');
+    this.say(`${v.name} 신뢰도 ${this.trust[v.id]} · ${won(REPAIR.pay)}${this.trust[v.id] >= REPAIR.open ? ' · 급습 때 도와준다' : ''}`, 'good');
     this.leave();
   }
   addTrust(id, n) { this.trust[id] = THREE.MathUtils.clamp(this.trust[id] + n, 0, 100); }

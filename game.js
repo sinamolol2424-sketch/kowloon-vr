@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { GUNS } from './assembly.js';
 import { Customer } from './customer.js';
-import { makePanel, makeCallPanel, sound } from './ui.js';
+import { makePanel, makeCallPanel, sound, won } from './ui.js';
 
 export const RULES = {
   firstCall: 12, gapMin: 30, gapMax: 45, ringTime: 20,
-  accept: 3, miss: 5, assemblyPay: 900, salePay: 1200, saleTrust: 5, failTrust: 20,
+  accept: 3, miss: 5, assemblyPay: 90000, salePay: 120000, saleTrust: 5, failTrust: 20,
   customerDelay: 25, customerWait: 120, maxWarnings: 3,
 };
 const V = a => new THREE.Vector3(...a);
@@ -138,7 +138,7 @@ export class Game {
     this.made++;
     this.money += RULES.assemblyPay;
     this.suspect(30);
-    this.say(`'${code}' 완성 · HK$ ${RULES.assemblyPay} · 총기 보관함에 넣으세요`, 'good');
+    this.say(`'${code}' 완성 · ${won(RULES.assemblyPay)} · 총기 보관함에 넣으세요`, 'good');
   }
 
   // ---------- 총기 보관함 ----------
@@ -201,7 +201,7 @@ export class Game {
       this.suspect(25);
       this.sold++;
       sound('good');
-      this.say(`판매 성공 · HK$ ${pay}`, 'good');
+      this.say(`판매 성공 · ${won(pay)}`, 'good');
       this.addTrust(RULES.saleTrust);
     } else this.fail(`암호가 다르다 · 손님은 '${c.code}'를 찾았다`);
     c.leave();

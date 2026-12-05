@@ -1,11 +1,11 @@
 // 총 쏘기: 카운터 밑 서랍의 호신용 권총(6발), 들고 있는 판매용 총도 쏠 수 있다(쏘면 못 판다).
 // 쏘는 곳: 삼합회와 대치할 때, 급습 때 경찰에게 위협 사격(경찰이 3초 엄폐). 그 밖에서 쏘면 총소리로 의심도 +40
 import * as THREE from 'three';
-import { sound } from './ui.js';
+import { sound, won } from './ui.js';
 
 export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5,
   handScale: { '버번': 0.85, '베르무트': 0.6, '셰리': 0.65, '압생트': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
-  ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
+  ammo: 6, refill: 20000, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
 
@@ -164,8 +164,8 @@ export class Guns {
     }
     // 비밀 작업대 앞에서 권총을 들고 있으면 총알을 채운다
     if (this.drawn && this.ammo < GUNPLAY.ammo && this.bench.near(this.feet().setY(this.feet().y + 1))) {
-      if (this.game.money >= GUNPLAY.refill) { this.game.money -= GUNPLAY.refill; this.ammo = GUNPLAY.ammo; sound('snap'); this.say(`총알을 채웠다 · HK$ ${GUNPLAY.refill}`, 'good'); }
-      else if (!this.broke) { this.broke = true; this.say(`총알 살 돈이 없다 · HK$ ${GUNPLAY.refill}`, 'bad'); }
+      if (this.game.money >= GUNPLAY.refill) { this.game.money -= GUNPLAY.refill; this.ammo = GUNPLAY.ammo; sound('snap'); this.say(`총알을 채웠다 · ${won(GUNPLAY.refill)}`, 'good'); }
+      else if (!this.broke) { this.broke = true; this.say(`총알 살 돈이 없다 · ${won(GUNPLAY.refill)}`, 'bad'); }
     } else this.broke = false;
   }
 }
