@@ -12,6 +12,7 @@ import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
+import { loadHands, makeHand, HANDS } from './hands.js';
 import { Guns, poseInHand } from './guns.js';
 import { Customer } from './customer.js';
 import { NAMES as NEIGHBOR_NAMES } from './dialogue.js';
@@ -177,6 +178,8 @@ async function load() {
   shop.scene.updateMatrixWorld(true);
   shop.scene.traverse(o => { if (o.isMesh && /^Wall_/.test(o.userData.baseName ?? '')) nav.addWalls(o, 23.05); });
   const shutterModel = await loader.loadAsync('assets/shutter.glb').then(g => g.scene).catch(() => null);
+  handModels = await loadHands(loader).catch(e => { console.error('hands', e); return null; });   // 주인공 팔뚝·손 (hands.js)
+  for (const h of hands) dressHand(h);
   shutter = new Shutter(scene, nav, map.shutter, shutterModel);
   const phone = (await loader.loadAsync('assets/phone.glb')).scene;
   game = new Game({
@@ -225,7 +228,7 @@ async function load() {
   street.guns = guns;
   street.hurt = () => { fadeTo(() => {}); sound('bump'); };
   arrest = new Arrest({
-    scene, camera, game, police, repair, say, feet, ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
+    hands: handModels, scene, camera, game, police, repair, say, feet, ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
     buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
     end: text => game.end(text, '체포', false),
     onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다
@@ -741,13 +744,14 @@ scene.add(marker);
 const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i);
   const grip = renderer.xr.getControllerGrip(i);
-  grip.add(factory.createControllerModel(grip));
+  const ctrlModel = factory.createControllerModel(grip);
+  grip.add(ctrlModel);
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -5)]), new THREE.LineBasicMaterial({ color: 0xffb84d }));
   line.visible = false;
   c.add(line);
   lift.add(c, grip);
-  const hand = { c, grip, line, aiming: false, target: null, held: null, part: null, source: null };
-  c.addEventListener('connected', e => { hand.source = e.data; if (e.data.handedness === 'left') attachWrist(hand); });
+  const hand = { c, grip, line, aiming: false, target: null, held: null, part: null, source: null, ctrlModel };
+  c.addEventListener('connected', e => { hand.source = e.data; if (e.data.handedness === 'left') attachWrist(hand); dressHand(hand); });
   c.addEventListener('disconnected', () => { hand.source = null; });
   c.addEventListener('selectstart', () => {
     if (arrest?.active) { arrest.press(); return; }
@@ -910,6 +914,16 @@ function grabPointed(hand, t) {
     else t.target.position.set(0, -0.06, -0.1);
   }
   buzz(hand, 0.5, 50);
+}
+/** VR 컨트롤러 대신 주인공 손을 보인다 (hands.glb 를 못 읽었으면 컨트롤러 그대로) */
+let handModels = null;
+function dressHand(hand) {
+  if (!handModels || !hand.source || hand.model) return;
+  const src = handModels[hand.source.handedness === 'left' ? 'L' : 'R'];
+  if (!src) return;
+  hand.model = makeHand(src, HANDS.tilt);
+  hand.grip.add(hand.model);
+  hand.ctrlModel.visible = false;
 }
 function buzz(hand, strength, ms) { hand.source?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); }
 let turnReady = true;
