@@ -1039,6 +1039,7 @@ renderer.setAnimationLoop(() => {
   tickDoors(dt);
   if (map && floor && guide) {
     arrest?.tick(dt);
+    { const cuffed = !!arrest?.fx.visible; for (const h of hands) h.grip.visible = !cuffed; }   // 수갑 장면에서는 수갑 찬 두 손만 (VR 손은 숨김)
     guns?.tick(dt);
     if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
