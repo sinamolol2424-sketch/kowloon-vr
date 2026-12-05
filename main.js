@@ -5,7 +5,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, sound, loopClip, preloadSounds, won } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, sound, loopClip, preloadSounds, won } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -842,6 +842,9 @@ function attachWrist(hand) {
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
 camera.add(raidPanel);
+const escapePanel = makeEscapePanel(0.95);       // 탈출 창 (팀 Figma), 도주에 성공하면 결과판 위에 계속
+escapePanel.position.set(0, 0.17, -1.2);
+camera.add(escapePanel);
 const overPanel = makePanel(1.1, 0.5, 768);
 overPanel.position.set(0, 0, -1.6);
 overPanel.visible = false;
@@ -853,7 +856,9 @@ function drawStatus() {
   wrist.userData.set([{ text: money, size: 60, bold: true, color: '#ffd79a' }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 34, color: '#9dff8a' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 24, color: '#8f8169' }]);
   $('status').textContent = `${money}${guns?.owned ? `  ·  권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}\n${game.todo()}`;
   overPanel.visible = !!game.over && !arrest?.paper;
-  if (game.over) overPanel.userData.set([{ text: game.over.title, size: 80, bold: true, color: game.over.win ? '#9dff8a' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], game.over.win ? '#9dff8a' : '#ff7b5c');
+  overPanel.position.y = game.over?.title === '탈출 성공' ? -0.3 : 0;   // 탈출이면 위에 탈출 창, 아래 작은 결과판
+  if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 40, color: '#28f1f1' }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], '#28f1f1', 'rgba(2,40,41,.9)');
+  else if (game.over) overPanel.userData.set([{ text: game.over.title, size: 80, bold: true, color: game.over.win ? '#9dff8a' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], game.over.win ? '#9dff8a' : '#ff7b5c');
 }
 // VR 에서 바라보는 점 (키보드 F 를 썼을 때만)
 const gaze = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), new THREE.MeshBasicMaterial({ color: 0xffd79a, depthTest: false, toneMapped: false }));
@@ -1055,11 +1060,15 @@ renderer.setAnimationLoop(() => {
   }
   tickSounds(dt);
   tickDoors(dt);
-  if (raidPanel.visible) {                              // PC 는 화면 폭의 70%, VR 도 비슷하게 1.65 m 폭(퀘스트 2 시야 약 90도의 70%, 12/6 팀: VR 이 작음)
+  for (const bp of [raidPanel, escapePanel]) {           // PC 는 화면 폭의 70%, VR 도 비슷하게 1.65 m 폭(퀘스트 2 시야 약 90도의 70%, 12/6 팀: VR 이 작음)
+    if (!bp.visible) continue;
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
-    raidPanel.userData.fit = renderer.xr.isPresenting ? 1.65 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
+    bp.userData.fit = renderer.xr.isPresenting ? 1.65 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
+    bp.userData.tick(dt);
   }
-  raidPanel.userData.tick(dt);
+  const escaped = game?.over?.title === '탈출 성공';
+  if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
+  if (!escaped && escapePanel.visible) escapePanel.userData.hide();
   if (game?.over || arrest?.active) raidPanel.userData.hide();
   if (map && floor && guide) {
     arrest?.tick(dt);

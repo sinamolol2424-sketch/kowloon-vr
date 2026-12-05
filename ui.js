@@ -77,24 +77,65 @@ export function makeCallPanel(width) {
   return mesh;
 }
 
-/** 급습 창 (팀 Figma 「상태창 › 급습 창」 2386×504): 빨간 사선 띠 + 경고 삼각형 둘 + [급습] / DANGER / 안내 한 줄.
- *  영문 Black Ops One(OFL)·한글 Pretendard SemiBold 는 CDN 에서 읽는다(못 읽으면 비슷한 굵은 글꼴). show() 하면 RAID.show 초 동안 보였다가 사라진다 */
+/** 팀 Figma 「상태창」의 띠 창 (2386×504): 급습 창·탈출 창. 영문 꾸밈 제목 Black Ops One(OFL) + 한글 Pretendard SemiBold(CDN, 못 읽으면 비슷한 글꼴).
+ *  show(초) 하면 그동안 보였다가 사라진다(Infinity = 계속). kr: 한글 글자 크기(Figma 62 → VR 에서 읽히게 1.25배) */
 export const RAID = { w: 2386, h: 504, show: 4.5, title: '[급습]', big: 'DANGER', line: '경찰을 피해 도주 루트로 탈출하세요',
-  red: '#ff0000', soft: '#fe7a61', stripe: 'rgba(152,0,0,.6)', gap: 'rgba(22,10,10,.9)', kr: 78 };   // kr: 한글 글자 크기(Figma 62 → VR 에서 읽히게 1.25배)
-let raidFonts = null;
-export function makeRaidPanel(width) {
-  const height = width * RAID.h / RAID.w;
+  red: '#ff0000', soft: '#fe7a61', stripe: 'rgba(152,0,0,.6)', gap: 'rgba(22,10,10,.9)', kr: 78 };
+export const ESCAPE = { title: '[도주 성공]', big: 'success', line: '경찰을 따돌렸습니다',
+  color: '#28f1f1', bg: 'rgba(2,40,41,.92)' };
+let bannerFonts = null;
+function makeBanner(width, paint) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048; canvas.height = Math.round(2048 * RAID.h / RAID.w);
   const c = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, depthTest: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * RAID.h / RAID.w), new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, fog: false, depthTest: false }));
   mesh.renderOrder = 996;
   mesh.visible = false;
   const k = canvas.width / RAID.w;
-  const tri = (cx, cy, s) => {                       // 둥근 모서리 경고 삼각형 + 빛 번짐 + 느낌표
+  const words = (title, big, line, krColor, bigColor) => {   // [제목] / 큰 영문 / 안내 한 줄
+    const W = canvas.width;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = krColor;
+    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
+    c.fillText(title, W / 2, 92 * k);
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 12 * k;
+    c.fillStyle = bigColor;
+    c.font = `${144 * 1.25 * k}px "Black Ops One", Impact, "Arial Black", sans-serif`;
+    c.fillText(big, W / 2, 245 * k, W - 900 * k);
+    c.restore();
+    c.fillStyle = krColor;
+    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
+    c.fillText(line, W / 2, 412 * k, W - 760 * k);
+  };
+  const draw = () => { c.clearRect(0, 0, canvas.width, canvas.height); paint(c, canvas.width, canvas.height, k, words); texture.needsUpdate = true; };
+  bannerFonts ??= Promise.all([
+    new FontFace('Black Ops One', 'url(https://cdn.jsdelivr.net/fontsource/fonts/black-ops-one@latest/latin-400-normal.woff2)'),
+    new FontFace('Pretendard', 'url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-SemiBold.woff2)', { weight: '600' }),
+  ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null)));
+  draw();
+  bannerFonts.then(draw);
+  let left = 0, t = 0;
+  mesh.userData.fit = 1;                            // PC 는 화면 폭에 맞춰 main.js 가 바꾼다
+  mesh.userData.show = (sec = RAID.show) => { left = sec; t = 0; mesh.visible = true; };   // Infinity = 닫을 때까지
+  mesh.userData.hide = () => { left = 0; mesh.visible = false; };
+  mesh.userData.redraw = draw;
+  mesh.userData.tick = dt => {                       // 처음엔 살짝 크게 튀어나왔다가, 끝날 때 흐려진다
+    if (left <= 0) return;
+    left -= dt; t += dt;
+    mesh.scale.setScalar(mesh.userData.fit * (1 + 0.12 * Math.max(0, 1 - t / 0.25)));
+    mesh.material.opacity = Math.min(1, left / 0.6) * (mesh.userData.pulse ? 0.85 + 0.15 * Math.abs(Math.sin(t * 6)) : 1);
+    if (left <= 0) mesh.visible = false;
+  };
+  return mesh;
+}
+
+/** 급습 창: 빨간 사선 띠 + 경고 삼각형 둘 + [급습] / DANGER / 안내 */
+export function makeRaidPanel(width) {
+  const tri = (c, k, cx, cy, s) => {                 // 둥근 모서리 경고 삼각형 + 빛 번짐 + 느낌표
     c.save();
     c.shadowColor = 'rgba(255,40,30,.9)'; c.shadowBlur = 40 * k;
     c.fillStyle = '#ef3b2d'; c.strokeStyle = '#ef3b2d'; c.lineJoin = 'round'; c.lineWidth = s * 0.16;
@@ -105,51 +146,43 @@ export function makeRaidPanel(width) {
     c.beginPath(); c.arc(cx, cy + s * 0.29, s * 0.065, 0, Math.PI * 2); c.fill();
     c.restore();
   };
-  const draw = () => {
-    const W = canvas.width, H = canvas.height;
-    c.clearRect(0, 0, W, H);
+  const mesh = makeBanner(width, (c, W, H, k, words) => {
     c.fillStyle = RAID.gap; c.fillRect(0, 0, W, H);
     c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();          // 45도 사선 띠
     c.fillStyle = RAID.stripe;
     const band = 130 * k;
     for (let x = -H; x < W + H; x += band * 2) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + band, H); c.lineTo(x + band + H, 0); c.lineTo(x + H, 0); c.closePath(); c.fill(); }
     c.restore();
-    tri(300 * k, H / 2, 250 * k);
-    tri(W - 300 * k, H / 2, 250 * k);
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = RAID.soft;
-    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
-    c.fillText(RAID.title, W / 2, 92 * k);
-    c.save();
-    c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 12 * k;
-    c.fillStyle = RAID.red;
-    c.font = `${144 * 1.25 * k}px "Black Ops One", Impact, "Arial Black", sans-serif`;
-    c.fillText(RAID.big, W / 2, 245 * k, W - 900 * k);
-    c.restore();
-    c.fillStyle = RAID.soft;
-    c.font = `600 ${RAID.kr * k}px "Pretendard", ${FONT}`;
-    c.fillText(RAID.line, W / 2, 412 * k, W - 760 * k);
-    texture.needsUpdate = true;
-  };
-  raidFonts ??= Promise.all([
-    new FontFace('Black Ops One', 'url(https://cdn.jsdelivr.net/fontsource/fonts/black-ops-one@latest/latin-400-normal.woff2)'),
-    new FontFace('Pretendard', 'url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-SemiBold.woff2)', { weight: '600' }),
-  ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null)));
-  draw();
-  raidFonts.then(draw);
-  let left = 0;
-  mesh.userData.fit = 1;                            // PC 는 화면 폭에 맞춰 main.js 가 바꾼다
-  mesh.userData.show = () => { left = RAID.show; mesh.visible = true; };
-  mesh.userData.hide = () => { left = 0; mesh.visible = false; };
-  mesh.userData.tick = dt => {                       // 처음엔 살짝 크게 튀어나왔다가, 끝날 때 흐려진다
-    if (left <= 0) return;
-    left -= dt;
-    const t = RAID.show - left;
-    mesh.scale.setScalar(mesh.userData.fit * (1 + 0.12 * Math.max(0, 1 - t / 0.25)));
-    mesh.material.opacity = Math.min(1, left / 0.6) * (0.85 + 0.15 * Math.abs(Math.sin(t * 6)));
-    if (left <= 0) mesh.visible = false;
-  };
+    tri(c, k, 300 * k, H / 2, 250 * k);
+    tri(c, k, W - 300 * k, H / 2, 250 * k);
+    words(RAID.title, RAID.big, RAID.line, RAID.soft, RAID.red);
+  });
+  mesh.userData.pulse = true;
   return mesh;
+}
+
+/** 탈출 창: 짙은 청록 판 + 달리는 사람(비상구 그림) 둘 + [도주 성공] / success / 경찰을 따돌렸습니다 */
+export function makeEscapePanel(width) {
+  const runner = (c, k, cx, cy, s) => {              // 비상구 그림처럼 오른쪽으로 달리는 사람 (Figma 의 도형을 본떠 그림)
+    c.save();
+    c.translate(cx, cy); c.scale(s / 100, s / 100);
+    c.strokeStyle = c.fillStyle = ESCAPE.color; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.arc(14, -40, 11, 0, Math.PI * 2); c.fill();                 // 머리
+    c.lineWidth = 15;
+    const seg = (...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+    seg(4, -22, -8, 12);                              // 몸통 (앞으로 기욺)
+    seg(4, -20, 22, -10, 36, -18);                    // 앞팔
+    seg(2, -20, -16, -10, -28, -22);                  // 뒷팔
+    seg(-8, 12, 10, 26, 6, 46);                       // 앞다리
+    seg(-8, 12, -20, 30, -40, 34);                    // 뒷다리
+    c.restore();
+  };
+  return makeBanner(width, (c, W, H, k, words) => {
+    c.fillStyle = ESCAPE.bg; c.fillRect(0, 0, W, H);
+    runner(c, k, 300 * k, H / 2 + 6 * k, 260 * k);
+    runner(c, k, W - 300 * k, H / 2 + 6 * k, 260 * k);
+    words(ESCAPE.title, ESCAPE.big, ESCAPE.line, ESCAPE.color, ESCAPE.color);
+  });
 }
 
 let audio = null;

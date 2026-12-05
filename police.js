@@ -290,7 +290,7 @@ export class Police {
     }
     const out = this.routes?.exitAt(me);
     if (out && this.shots) this.extraCops = (this.extraCops ?? 0) + 1;        // 총을 쏘고 달아났으면 다음 급습에 한 명 더
-    if (out) this.setOver('탈출 성공', `${out}(으)로 빠져나갔다`, true);
+    if (out) { const last = out.charCodeAt(out.length - 1) - 0xac00, jong = last >= 0 && last < 11172 ? last % 28 : 0; this.setOver('탈출 성공', `${out}${jong && jong !== 8 ? '으로' : '로'} 빠져나왔습니다`, true); }   // 받침 있으면 '으로'(ㄹ 받침은 '로')
   }
   plan(c, me) {
     c.hop = null;
