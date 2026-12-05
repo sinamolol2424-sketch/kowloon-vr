@@ -93,8 +93,10 @@ export class Customer {
   pose() {
     for (const n in this.bones) this.bones[n].quaternion.copy(this.restPose[n]);
     this.look.rotation.x = -(this.stagger ?? 0);
+    const duck = this.duck ?? 0;                    // 엄폐: 몸을 숙인다
+    this.look.position.y = -0.55 * duck;
     const w = this.walk, s = Math.sin(this.phase), c = Math.cos(this.phase), br = Math.sin(this.time * 1.6) * (1 - w * 0.6);
-    this.bend('Spine', 1.5 * w + br * 0.5, X);
+    this.bend('Spine', 1.5 * w + br * 0.5 + 38 * duck, X);
     this.bend('Chest', -br * 0.6, X);
     this.bend('Chest', -5 * s * w, Y);
     this.bend('Head', 4 * s * w + Math.sin(this.time * 0.4) * 5 * (1 - w), Y);

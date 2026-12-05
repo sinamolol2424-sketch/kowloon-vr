@@ -1,0 +1,135 @@
+// 총 쏘기: 카운터 밑 서랍의 호신용 권총(6발), 들고 있는 판매용 총도 쏠 수 있다(쏘면 못 판다).
+// 쏘는 곳: 삼합회와 대치할 때, 급습 때 경찰에게 위협 사격(경찰이 3초 엄폐). 그 밖에서 쏘면 총소리로 의심도 +40
+import * as THREE from 'three';
+import { sound } from './ui.js';
+
+export const GUNPLAY = { ammo: 6, refill: 200, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
+const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
+
+export class Guns {
+  /** env: { scene, camera, bench, police, game, say, buzz(hand,k,ms), xr(), hands, pcHeld(), feet(), onShot(ray, shooter) } */
+  constructor(env) {
+    Object.assign(this, env);
+    this.ammo = GUNPLAY.ammo;
+    this.where = 'drawer';                        // drawer | hip | hand
+    this.hand = null;                             // VR 에서 쥔 손 (PC 는 null)
+    this.ready = env.bench.whole('베르무트').then(g => {
+      this.obj = g;
+      g.userData = { kind: 'sidearm' };
+      g.scale.setScalar(0.6);                       // 조립대용으로 키운 모델을 손에 맞는 크기로
+      g.visible = false;
+      this.scene.add(g);
+      this.light = new THREE.PointLight(0xffc070, 0, 4, 2);
+      this.scene.add(this.light);
+    });
+  }
+  reset() { this.holster(true); this.where = 'drawer'; this.ammo = GUNPLAY.ammo; }
+  get drawn() { return this.where === 'hand'; }
+  get owned() { return this.where !== 'drawer'; }
+  nearDrawer(p) { return Math.hypot(p.x - DRAWER.x, p.z - DRAWER.z) < 1.5 && Math.abs(p.y - DRAWER.y) < 1.4; }
+  hipAt() {
+    const c = this.camera.getWorldPosition(new THREE.Vector3()), r = new THREE.Vector3(1, 0, 0).transformDirection(this.camera.matrixWorld).setY(0).normalize();
+    return c.addScaledVector(r, 0.2).setY(c.y - 0.8);
+  }
+
+  /** PC: Q — 서랍에서 꺼내기 / 허리에서 뽑기 / 허리에 차기 */
+  pcToggle(handsFree) {
+    if (!this.obj) return;
+    if (this.where === 'hand') { this.holster(); return; }
+    if (!handsFree) { this.say('손에 든 것을 먼저 내려놓으세요', 'bad'); return; }
+    if (this.where === 'drawer') {
+      if (!this.nearDrawer(this.feet().setY(this.feet().y + 1))) { this.say('호신용 권총은 카운터 밑 서랍에 있다', 'bad'); return; }
+      this.say(`카운터 밑에서 호신용 권총을 꺼냈다 · ${this.ammo}발 · Q 로 허리에 차기`, 'good');
+    }
+    this.draw(null);
+  }
+  /** VR: 그립 — 서랍이나 허리 가까이면 쥔다 */
+  vrGrab(hand, at) {
+    if (!this.obj || this.where === 'hand') return false;
+    if (this.where === 'drawer' && at.distanceTo(DRAWER) < 0.6) { this.say(`호신용 권총 · ${this.ammo}발 · 놓으면 허리에 찬다`, 'good'); this.draw(hand); return true; }
+    if (this.where === 'hip' && at.distanceTo(this.hipAt()) < 0.38) { this.draw(hand); return true; }
+    return false;
+  }
+  vrRelease(hand) { if (this.hand === hand) { this.holster(); return true; } return false; }
+  draw(hand) {
+    this.where = 'hand';
+    this.hand = hand;
+    this.obj.visible = true;
+    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, -0.02, -0.06); this.obj.rotation.set(-0.1, Math.PI / 2, 0); }   // 총열이 손 앞쪽
+    else { this.camera.add(this.obj); this.obj.position.set(0.22, -0.26, -0.62); this.obj.rotation.set(0, Math.PI / 2 + 0.06, 0); }
+    sound('pick');
+  }
+  holster(quiet) {
+    if (!this.obj) return;
+    if (this.where === 'hand' && !quiet) { sound('pick'); this.say('권총을 허리에 찼다'); }
+    if (this.where === 'hand') this.where = 'hip';
+    this.hand = null;
+    this.scene.add(this.obj);
+    this.obj.visible = false;
+  }
+
+  /** 지금 겨누는 광선 (PC = 조준점, VR = 총열 방향). 총을 안 들었으면 null */
+  aim() {
+    const gun = this.heldGun();
+    if (!gun) return null;
+    if (!this.xr()) {
+      const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3());
+      return new THREE.Ray(o, d);
+    }
+    const o = gun.obj.getWorldPosition(new THREE.Vector3()), d = new THREE.Vector3(-1, 0, 0).transformDirection(gun.obj.matrixWorld);
+    return new THREE.Ray(o, d);
+  }
+  /** 들고 있는 총: { obj, hand, sidearm } */
+  heldGun(hand) {
+    if (this.drawn && (!hand || this.hand === hand)) return { obj: this.obj, hand: this.hand, sidearm: true };
+    if (!this.xr()) { const h = this.pcHeld(); return h?.userData.kind === 'gun' && !hand ? { obj: h, hand: null } : null; }
+    for (const h of this.hands) if ((!hand || h === hand) && h.held?.userData.kind === 'gun') return { obj: h.held, hand: h };
+    return null;
+  }
+  aimingAt(point, radius = 0.5) {
+    const r = this.aim();
+    if (!r) return false;
+    const to = point.clone().sub(r.origin);
+    return to.dot(r.direction) > 0 && r.distanceToPoint(point) < radius;
+  }
+
+  /** 쏘기 (PC 클릭, VR 방아쇠) */
+  fire(hand) {
+    const gun = this.heldGun(hand);
+    if (!gun) return false;
+    if (gun.sidearm) {
+      if (this.ammo <= 0) { sound('snap'); this.say('찰칵 — 총알이 없다 · 비밀 작업대에서 채우기', 'bad'); return true; }
+      this.ammo--;
+    } else {
+      gun.obj.userData.ammo ??= 6;
+      if (gun.obj.userData.ammo <= 0) { sound('snap'); this.say('찰칵 — 빈 총이다', 'bad'); return true; }
+      gun.obj.userData.ammo--;
+      if (!gun.obj.userData.fired) this.say('쏜 흔적이 남았다 · 이 총은 이제 못 판다', 'bad');
+      gun.obj.userData.fired = true;
+    }
+    sound('shot');
+    if (gun.hand) this.buzz(gun.hand, 1, 120);
+    const r = this.aim();
+    this.light.position.copy(gun.obj.getWorldPosition(new THREE.Vector3()).addScaledVector(r.direction, 0.25));
+    this.light.intensity = 6;
+    this.kick = 1;
+    this.kicked = gun.obj;
+    this.onShot(r);
+    return true;
+  }
+
+  tick(dt) {
+    if (!this.obj) return;
+    if (this.light.intensity > 0) this.light.intensity = Math.max(0, this.light.intensity - dt * 60);
+    if (this.kick > 0 && this.kicked) {               // 반동: 총구가 튀었다 돌아온다
+      const k = this.kick;
+      this.kick = Math.max(0, k - dt * 6);
+      this.kicked.rotation.z = (this.kicked === this.obj || this.xr() ? 1 : 1) * 0.35 * Math.sin(k * Math.PI);
+    }
+    // 비밀 작업대 앞에서 권총을 들고 있으면 총알을 채운다
+    if (this.drawn && this.ammo < GUNPLAY.ammo && this.bench.near(this.feet().setY(this.feet().y + 1))) {
+      if (this.game.money >= GUNPLAY.refill) { this.game.money -= GUNPLAY.refill; this.ammo = GUNPLAY.ammo; sound('snap'); this.say(`총알을 채웠다 · HK$ ${GUNPLAY.refill}`, 'good'); }
+      else if (!this.broke) { this.broke = true; this.say(`총알 살 돈이 없다 · HK$ ${GUNPLAY.refill}`, 'bad'); }
+    } else this.broke = false;
+  }
+}

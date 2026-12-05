@@ -124,6 +124,18 @@ export function sound(kind) {
   try {
     audio ??= new AudioContext();
     if (audio.state === 'suspended') audio.resume();
+    if (kind === 'shot') {                          // 총소리: 짧은 잡음 + 낮은 울림
+      const len = 0.35, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+      const src = audio.createBufferSource(), g = audio.createGain(), f = audio.createBiquadFilter();
+      src.buffer = buf; f.type = 'lowpass'; f.frequency.value = 2200; g.gain.value = 0.9;
+      src.connect(f).connect(g).connect(audio.destination); src.start();
+      const o = audio.createOscillator(), og = audio.createGain();
+      o.frequency.setValueAtTime(110, audio.currentTime); o.frequency.exponentialRampToValueAtTime(40, audio.currentTime + 0.3);
+      og.gain.setValueAtTime(0.5, audio.currentTime); og.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.3);
+      o.connect(og).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.32);
+      return;
+    }
     const notes = { snap: [[900, 0, 0.05], [420, 0.03, 0.06]], pick: [[300, 0, 0.04]], good: [[520, 0, 0.12], [660, 0.12, 0.12], [880, 0.24, 0.25]], ring: [[1250, 0, 0.09], [980, 0.1, 0.09], [1250, 0.2, 0.09], [980, 0.3, 0.09], [1250, 0.4, 0.09], [980, 0.5, 0.12]], bump: [[140, 0, 0.09], [90, 0.04, 0.12]], siren: [[620, 0, 0.35], [830, 0.35, 0.35], [620, 0.7, 0.35], [830, 1.05, 0.4]], bad: [[220, 0, 0.2], [160, 0.18, 0.3]] }[kind];
     for (const [f, at, len] of notes) {
       const o = audio.createOscillator(), g = audio.createGain();

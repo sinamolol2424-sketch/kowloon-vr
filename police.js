@@ -107,6 +107,8 @@ class Cop {
   look(at, dt) { this.body.turn(Math.atan2(at.x - this.pos.x, at.z - this.pos.z), dt); }
   animate(dt) {
     this.body.time += dt;
+    this.body.duck = THREE.MathUtils.damp(this.body.duck ?? 0, this.cover > 0 ? 1 : 0, 10, dt);
+    if (this.cover > 0) this.cover -= dt;
     this.body.walk += ((this.moving ? 1 : 0) - this.body.walk) * Math.min(1, dt * 8);
     this.body.pose();
     this.moving = false;
@@ -164,7 +166,7 @@ export class Police {
   }
   get raid() { return this.phase === 3; }
   get name() { return NAMES[this.phase]; }
-  reset() { this.set(0); this.suspicion = 0; this.shutter.reset(); }
+  reset() { this.set(0); this.suspicion = 0; this.shots = 0; this.shutter.reset(); }
 
   suspicion = 0;
   add(n) {
@@ -192,6 +194,21 @@ export class Police {
       this.onRaid();
     }
     if (this.phase) sound('bad');
+  }
+  /** 총을 쏘았을 때. 급습이면 맞은 쪽 경찰이 엄폐, 아니면 총소리로 의심도가 오른다 */
+  shot(ray) {
+    if (!this.raid) { this.add(40); this.say('탕! — 총소리에 동네가 술렁인다 · 의심도 +40', 'bad'); return; }
+    this.shots = (this.shots ?? 0) + 1;
+    let hit = null;
+    for (const c of this.cops) {
+      const chest = c.pos.clone(); chest.y += 1.2;
+      if (chest.clone().sub(ray.origin).dot(ray.direction) > 0 && chest.distanceTo(ray.origin) < 22 && ray.distanceToPoint(chest) < 0.75) hit = c;
+    }
+    for (const c of this.cops) {
+      if (c !== hit && (!hit || c.pos.distanceTo(hit.pos) > 5)) continue;
+      c.cover = 3; c.pause = Math.max(c.pause ?? 0, 3);
+    }
+    this.say(hit ? '경찰이 몸을 숨겼다! 지금이야!' : '빗나갔다', hit ? 'good' : 'bad');
   }
   bribe() {
     if (!this.raid || this.bribed || !this.cops.length) return;
@@ -247,7 +264,7 @@ export class Police {
     if (this.beat <= 0) this.beat = 1.5;            // 사이렌 소리는 main.js 에서 (주은 녹음)
     if (this.siren > 0) {
       this.siren -= dt;
-      if (this.siren <= 0) for (const p of [WEST, EAST]) { const c = new Cop(this, p); c.speed = POLICE.raidSpeed; c.think = 0; this.cops.push(c); }
+      if (this.siren <= 0) for (const [i, p] of [WEST, EAST, ...Array.from({ length: this.extraCops ?? 0 }, (_, k) => k % 2 ? WEST : EAST)].entries()) { const c = new Cop(this, p.clone().setZ(p.z + (i > 1 ? 0.8 : 0))); c.speed = POLICE.raidSpeed; c.think = 0; this.cops.push(c); }
       return;
     }
     let cutting = false;
@@ -272,6 +289,7 @@ export class Police {
       if (this.cut >= POLICE.cutTime) { this.shutter.smash(); this.say('셔터가 뜯겼다!', 'bad'); }
     }
     const out = this.routes?.exitAt(me);
+    if (out && this.shots) this.extraCops = (this.extraCops ?? 0) + 1;        // 총을 쏘고 달아났으면 다음 급습에 한 명 더
     if (out) this.setOver('탈출 성공', `${out}(으)로 빠져나갔다`, true);
   }
   plan(c, me) {

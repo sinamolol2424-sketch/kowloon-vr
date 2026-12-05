@@ -45,6 +45,8 @@ export class Game {
     this.trust = 60;
     this.warnings = 0;
     this.sold = 0;
+    this.made = 0;
+    this.time = 0;
     this.stock = [];
     this.call = null;
     this.nextCall = RULES.firstCall;
@@ -133,6 +135,7 @@ export class Game {
   }
 
   assembled(code) {
+    this.made++;
     this.money += RULES.assemblyPay;
     this.suspect(30);
     this.say(`'${code}' 완성 · HK$ ${RULES.assemblyPay} · 총기 보관함에 넣으세요`, 'good');
@@ -207,6 +210,7 @@ export class Game {
   tick(dt) {
     if (this.over) return;
     this.pulse += dt;
+    this.time += dt;
     // 전화
     if (this.call) {
       const c = this.call;

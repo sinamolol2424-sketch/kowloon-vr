@@ -11,6 +11,8 @@ import { Nav } from './nav.js';
 import { Police, Shutter } from './police.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
+import { Arrest } from './arrest.js';
+import { Guns } from './guns.js';
 import { Customer } from './customer.js';
 import { NAMES as NEIGHBOR_NAMES } from './dialogue.js';
 import { Routes } from './routes.js';
@@ -76,7 +78,7 @@ const loader = new GLTFLoader();
 loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
 let map, floor, portals = [];
 const grabbables = [];       // 손에 들 수 있는 것: userData.kind = 'bag' | 'gun'
-let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, repair = null, guide = null;
+let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, arrest = null, guns = null, repair = null, guide = null;
 
 /** 사람 모델: 금속 값 때문에 어둠 속에서 거의 안 보여서, 금속을 빼고 피부·옷 색이 살짝 스스로 보이게 */
 function personLook(root) {
@@ -119,7 +121,25 @@ async function load() {
   floor.updateMatrixWorld();
 
   const progress = e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}% (${HQ ? '고화질' : '가볍게'})`; };
-  const shop = HQ ? await loader.loadAsync('assets/shop_hq.glb', progress).catch(() => loader.loadAsync('assets/shop.glb', progress)) : await loader.loadAsync('assets/shop.glb', e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}%`; });
+  // GitHub 웹 업로드는 한 파일 25MB 까지라 건물을 shop.glb.part1·part2 로 나눠 올린다. 조각이 있으면 이어 붙여 읽고, 없으면 shop.glb 하나
+  async function loadShop() {
+    const parts = [];
+    for (let i = 1; ; i++) {
+      const r = await fetch(`assets/shop.glb.part${i}`).catch(() => null);
+      if (!r || !r.ok) break;
+      parts.push(r);
+    }
+    if (!parts.length) return loader.loadAsync('assets/shop.glb', progress);
+    const total = parts.reduce((a, r) => a + (+r.headers.get('content-length') || 0), 0);
+    const chunks = []; let loaded = 0;
+    for (const r of parts) {
+      const reader = r.body.getReader();
+      for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); loaded += value.length; progress({ loaded, total }); }
+    }
+    const buf = await new Blob(chunks).arrayBuffer();
+    return loader.parseAsync(buf, 'assets/');
+  }
+  const shop = HQ ? await loader.loadAsync('assets/shop_hq.glb', progress).catch(loadShop) : await loadShop();
   shop.scene.traverse(o => { if (o.isMesh) { o.userData.baseName = o.material.name; o.material = bakedMaterial(o.material, o); o.matrixAutoUpdate = false; o.updateMatrix(); } });
   // 문짝 (door_번호_재질): 원점이 경첩. 사람이 다가가면 저절로 열린다
   shop.scene.traverse(o => {
@@ -177,7 +197,7 @@ async function load() {
     evidence: lyingEvidence,
     handsBusy: carrying,
     onRaid: () => { game.onRaid(); if (heldPart) { bench.release(heldPart); heldPart = null; } for (const h of hands) if (h.part) h.letGo(); bench.clear(); },
-    setOver: (title, text, win) => game.end(text, title, win),
+    setOver: (title, text, win) => title === '체포' && arrest ? arrest.catch(text) : game.end(text, title, win),
   });
   const people = {};
   await Promise.all(['junk', 'food', 'dealer', 'clinic', 'gamble', 'resident'].map(async id => { people[id] = personLook((await loader.loadAsync(`assets/npc_${id}.glb`)).scene); }));
@@ -193,6 +213,26 @@ async function load() {
   });
   repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); } });
   police.friends = () => repair.friends();
+  guns = new Guns({
+    scene, camera, bench, police, game, say, hands, feet,
+    buzz: (h, k, ms) => buzz(h, k, ms), xr: () => renderer.xr.isPresenting, pcHeld: () => held,
+    onShot: r => {
+      if (street.triadShot()) { police.add(40); return; }
+      police.shot(r);
+    },
+  });
+  guns.ready.then(() => { street.triadGun = guns.obj.clone(); street.triadGun.visible = true; });
+  street.guns = guns;
+  street.hurt = () => { fadeTo(() => {}); sound('bump'); };
+  arrest = new Arrest({
+    camera, game, police, repair, say, buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
+    end: text => game.end(text, '체포', false),
+    onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다
+      say('뿌리쳤다! 도망쳐!', 'good');
+      if (police.raid) for (const c of police.cops) c.pause = 3;
+      else police.set(3);
+    },
+  });
   routes = new Routes({
     scene, map, police, repair, say, feet, eye: () => camera.getWorldPosition(new THREE.Vector3()), ground: (p, r) => groundAt(p, r),
     travel: (to, yaw, text) => fadeTo(() => { const y = groundAt(to, 1.5); if (y !== null) to.y = y; goTo(to); if (text) say(text); }),
@@ -248,7 +288,9 @@ function handOver(g, at) {
   if (g.userData.kind === 'repair') return !game.over && repair.put(g, at);
   if (g.userData.kind !== 'gun' || game.over) return false;
   const c = game.customerNear(at);
+  if (c && g.userData.fired) { say('"이거 쏜 총이잖아. 이런 건 안 사."', 'bad'); return false; }
   if (c) { removeItem(g); game.deliver(c, g.userData.code); return true; }
+  if (game.nearVault(at) && g.userData.fired) { say('쏜 총은 보관함에 넣어도 팔 수 없다', 'bad'); return false; }
   if (game.nearVault(at)) { removeItem(g); game.store(g.userData.code); return true; }
   return false;
 }
@@ -271,6 +313,8 @@ async function takeFromVault(give) {
 }
 /** 처음부터 다시 */
 function restart() {
+  arrest?.reset();
+  guns?.reset();
   for (const g of [...grabbables]) removeItem(g);
   held = heldPart = null;
   for (const h of hands) h.held = h.part = null;
@@ -385,6 +429,7 @@ function keepHeadInside(dt) {
   wallFade = Math.min(0.85, wallFade + dt * 6);
 }
 function tryMove(dx, dz) {
+  if (arrest?.active) return;
   const f = feet();
   for (const [x, z] of [[dx, dz], [dx, 0], [0, dz]]) {
     const y = groundAt(new THREE.Vector3(f.x + x, f.y, f.z + z));
@@ -464,9 +509,9 @@ function tickPortals() {
 // ---------- PC 조작 ----------
 let yaw = 0, pitch = 0;
 const keys = new Set();
-addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
+addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyQ' && !e.repeat && guns && !renderer.xr.isPresenting) guns.pcToggle(!held && !heldPart); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) { clickedAt = performance.now(); toggleHeld(); } });
+addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) { clickedAt = performance.now(); if (!arrest?.active && guns?.heldGun() && guns.fire()) return; toggleHeld(); } });
 addEventListener('mouseup', e => { if (e.button === 0 && heldPart && document.pointerLockElement === renderer.domElement && performance.now() - clickedAt > 260) toggleHeld(); });   // 누른 채 끌어 놓기
 addEventListener('blur', () => keys.clear());
 // 마우스 잠금이 안 되는 창(미리보기 등)에서는 끌어서 둘러본다
@@ -477,7 +522,7 @@ async function lock() {
 }
 $('play').onclick = () => { begin(); $('start').hidden = true; lock(); };
 renderer.domElement.addEventListener('mousedown', () => { if (dragLook) { dragging = true; dragged = 0; } });
-addEventListener('mouseup', () => { if (dragging && dragged < 4) toggleHeld(); dragging = false; });
+addEventListener('mouseup', () => { if (dragging && dragged < 4) { if (!(guns?.heldGun() && guns.fire())) toggleHeld(); } dragging = false; });
 renderer.domElement.addEventListener('click', () => { if (!renderer.xr.isPresenting && document.pointerLockElement !== renderer.domElement) lock(); });
 document.addEventListener('pointerlockchange', () => { if (!renderer.xr.isPresenting && !dragLook) $('start').hidden = document.pointerLockElement === renderer.domElement; });
 document.addEventListener('mousemove', e => {
@@ -544,6 +589,7 @@ function handAt() {
 }
 function toggleHeld() {
   if (!police) return;
+  if (arrest?.active) { arrest.press(); return; }
   if (game.over) { if (renderer.xr.isPresenting) restart(); return; }
   if (renderer.xr.isPresenting) gaze.visible = true;         // VR 에서 키보드 F = 바라보는 것 집기 (에뮬레이터용)
   if (street?.open) { aimRay(); const i = street.hit(ray.ray); if (i >= 0) { street.choose(i); return; } }
@@ -632,7 +678,7 @@ function tickPart(dt) {
   p.body.quaternion.slerp(p.target.quat, k);
 }
 /** 총이나 부품 가방을 손에 들고 있는지 (수리 물건은 괜찮다) */
-function carrying() { return [held, ...hands.map(h => h.held)].some(g => g && g.userData.kind !== 'repair'); }
+function carrying() { return !!guns?.drawn || [held, ...hands.map(h => h.held)].some(g => g && g.userData.kind !== 'repair'); }
 /** 경찰 눈에 띄면 안 되는데 바닥·선반에 놓인 것: 총, 카운터 밖의 부품 가방 (7층) */
 function lyingEvidence() {
   return grabbables.filter(g => g.parent === scene && g.position.y > 20
@@ -669,7 +715,9 @@ const hands = [0, 1].map(i => {
   c.addEventListener('connected', e => { hand.source = e.data; if (e.data.handedness === 'left') attachWrist(hand); });
   c.addEventListener('disconnected', () => { hand.source = null; });
   c.addEventListener('selectstart', () => {
-    if (game?.over) { restart(); return; }
+    if (arrest?.active) { arrest.press(); return; }
+    if (guns?.heldGun(hand) && !game?.over) { guns.fire(hand); return; }
+    if (game?.over) { if (!arrest?.paper || arrest.t > 1.2) restart(); return; }
     if (pickChoice(hand)) return;
     if (bench?.active && !hand.part && !hand.held) {          // 방아쇠를 누른 채 부품을 끌어 맞추기
       const t = pointed(hand);
@@ -694,7 +742,10 @@ const hands = [0, 1].map(i => {
   };
   hand.letGo = letGo;
   c.addEventListener('squeezestart', () => {
+    if (arrest?.active) { arrest.press(); return; }
     if (pickChoice(hand)) return;
+    if (guns && !hand.held && !hand.part && guns.hand !== hand && guns.vrGrab(hand, grip.getWorldPosition(new THREE.Vector3()))) { buzz(hand, 0.5, 60); return; }
+    if (guns?.hand === hand) { if (settings.toggle) guns.holster(); return; }
     if (hand.part && !hand.part.holder) hand.part = null;       // 이미 붙은 부품
     if (hand.held || hand.part) { if (settings.toggle) letGo(); return; }
     const p = grip.getWorldPosition(new THREE.Vector3());
@@ -730,7 +781,7 @@ const hands = [0, 1].map(i => {
     grip.attach(best);
     buzz(hand, 0.4, 40);
   });
-  c.addEventListener('squeezeend', () => { if (!settings.toggle) letGo(); });
+  c.addEventListener('squeezeend', () => { if (guns?.hand === hand && !settings.toggle) { guns.holster(); return; } if (!settings.toggle) letGo(); });
   grip.userData.onSnap = () => buzz(hand, 0.9, 90);          // 부품이 붙는 순간 손이 떨린다
   return hand;
 });
@@ -752,9 +803,9 @@ overPanel.renderOrder = 997;
 camera.add(overPanel);
 function drawStatus() {
   const money = `HK$ ${game.money.toLocaleString()}`;
-  wrist.userData.set([{ text: money, size: 60, bold: true, color: '#ffd79a' }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 34, color: '#9dff8a' }, { text: police.raid ? '오른손 A = 경찰 매수 HK$ 2,000' : 'X 설정', size: 24, color: '#8f8169' }]);
-  $('status').textContent = `${money}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ' · [G] 매수 HK$ 2,000' : ''}\n${game.todo()}`;
-  overPanel.visible = !!game.over;
+  wrist.userData.set([{ text: money, size: 60, bold: true, color: '#ffd79a' }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 34, color: '#9dff8a' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? '오른손 A = 경찰 매수 HK$ 2,000' : 'X 설정'), size: 24, color: '#8f8169' }]);
+  $('status').textContent = `${money}${guns?.owned ? `  ·  권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ' · [G] 매수 HK$ 2,000' : ''}\n${game.todo()}`;
+  overPanel.visible = !!game.over && !arrest?.paper;
   if (game.over) overPanel.userData.set([{ text: game.over.title, size: 80, bold: true, color: game.over.win ? '#9dff8a' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], game.over.win ? '#9dff8a' : '#ff7b5c');
 }
 // VR 에서 바라보는 점 (키보드 F 를 썼을 때만)
@@ -904,6 +955,8 @@ let aimIn = 0;
 
 /** 지금 할 수 있는 것 */
 function hintText() {
+  if (guns?.drawn) return renderer.xr.isPresenting ? '' : `[클릭] 쏘기 · [Q] 허리에 차기 · ${guns.ammo}발`;
+  if (guns && guns.where === 'drawer' && !held && guns.nearDrawer(feetAtHand())) return '[Q] 카운터 밑 호신용 권총 꺼내기';
   if (!held && !heldPart && !bench.active) { aimRay(); if (aimedScrew(ray.ray)) return '[E·클릭] 나사 조이기'; if (aimedVisitor(ray.ray)) return `[E] ${repair.visitor.itemName} 받기`; }
   if (held?.userData.kind === 'repair') return held.userData.broken ? (repair.nearBench(feetAtHand()) || repair.nearBench(handAt()) ? '[E] 수리 작업대에 놓기' : '[E] 내려놓기') : repair.nearOwner(handAt()) || repair.nearOwner(feetAtHand()) ? `[E] ${held.userData.name} 돌려주기` : '[E] 내려놓기';
   if (street.open) return street.hover >= 0 ? '[E·클릭] 고르기' : '선택지를 바라보고 [E·클릭] 또는 숫자 1 2 3';
@@ -933,7 +986,9 @@ renderer.setAnimationLoop(() => {
   tickSounds(dt);
   tickDoors(dt);
   if (map && floor && guide) {
-    if ($('start').hidden || renderer.xr.isPresenting) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
+    arrest?.tick(dt);
+    guns?.tick(dt);
+    if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
     for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up || o.userData.lid);   // 지하에서도 7층 바닥판(지하 천장)은 보인다
     routes.tick();
@@ -977,5 +1032,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings };
+window.dev = { get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };

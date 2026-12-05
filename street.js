@@ -55,6 +55,7 @@ export class Street {
     for (const p of this.people) p.remove();
     this.people = [];
     this.triad?.remove();
+    this.mate?.remove(); this.mate = null; this.duel = null;
     this.triad = null;
   }
 
@@ -359,6 +360,53 @@ export class Street {
     return best;
   }
 
+  // ---------- 삼합회와 총 대치 ----------
+  /** "못 낸다" 또는 대답 안 함: 조직원이 총을 꺼낸다. 5초 안에 겨누고 3초 버티면 물러가고, 쏘면 도망가고, 아무것도 안 하면 얻어맞는다 */
+  standoff(t, out) {
+    this.triadStep = 'standoff';
+    this.duel = { t: 5, aim: 0, out, done: false };
+    t.hold = 0;
+    t.state = 'waiting';
+    this.talk(t, '"그럼 이걸로 얘기하지."', 2);
+    sound('snap');
+    if (this.triadGun && !t.gun) { t.gun = this.triadGun.clone(); t.gun.visible = true; t.gun.position.set(0.2, 1.3, 0.45); t.gun.rotation.set(0, Math.PI / 2, 0); t.group.add(t.gun); }
+    this.say('조직원이 총을 꺼냈다! 총을 꺼내 겨누세요 (카운터 밑 서랍 · Q)', 'bad');
+  }
+  tickStandoff(dt, t) {
+    const d = this.duel;
+    if (!d || d.done) return;
+    d.t -= dt;
+    const chest = t.group.position.clone(); chest.y += 1.3;
+    if (this.guns?.aimingAt(chest, 0.55)) d.aim += dt; else d.aim = Math.max(0, d.aim - dt * 0.5);
+    t.panel.visible = true;
+    t.panel.userData.set([{ text: d.aim > 0 ? `겨누는 중 ${d.aim.toFixed(1)} / 3초` : `"돈 내놔." ${Math.max(0, Math.ceil(d.t))}`, size: 50, bold: true, color: d.aim > 0 ? '#9dff8a' : '#ff7b5c' }], d.aim > 0 ? '#9dff8a' : '#ff7b5c');
+    const eye = this.eye();
+    t.panel.lookAt(eye.x, t.panel.getWorldPosition(new THREE.Vector3()).y, eye.z);
+    if (d.aim >= 3) this.endStandoff(t, 'aim');
+    else if (d.t <= 0) this.endStandoff(t, 'beaten');
+  }
+  /** 대치 중에 총을 쐈다 */
+  triadShot() {
+    if (this.triadStep !== 'standoff' || !this.duel || this.duel.done) return false;
+    this.endStandoff(this.triad, 'shot');
+    return true;
+  }
+  endStandoff(t, how) {
+    const d = this.duel, g = this.game;
+    d.done = true;
+    t.panel.visible = false;
+    t.gun?.removeFromParent(); t.gun = null;
+    if (how === 'aim') { g.addTrust(-25 + STREET.demandRefuse); this.talk(t, '"…두고 보자."', 2.5); this.say('조직원이 물러갔다 · 조직 신뢰도 -25 · 다음엔 둘이 온다', 'bad'); this.triadPair = true; }
+    else if (how === 'shot') { this.talk(t, '"미친놈!"', 2); this.say('조직원이 도망갔다 · 총소리에 의심도 +40', 'bad'); this.triadPair = true; t.speedUp = true; }
+    else {
+      const loss = Math.min(g.money, Math.round(this.demand * 1.5));
+      g.money -= loss;
+      this.hurt?.();
+      this.say(`얻어맞고 HK$ ${loss}를 뺏겼다 · 조직 신뢰도 -15`, 'bad');
+    }
+    d.out(false);
+  }
+
   // ---------- 삼합회 ----------
   callTriad(after) { if (!this.triad && this.triadIn < 0) this.triadIn = after; }
   tickTriad(dt) {
@@ -372,11 +420,16 @@ export class Street {
       const path = [V(-12.5, -4), V(-2.76, -4.13), V(-2.76, -5.1)];
       this.triad = new Customer(this.triadModel, this.scene, path, V(-2.76, -8));
       this.triad.look.scale.setScalar(1.06);
+      if (this.triadPair) {                         // 지난번에 총으로 내쫓았으면 둘이 온다
+        this.mate = new Customer(this.triadModel, this.scene, [V(-12.5, -3.4), V(-2.9, -4.3), V(-3.4, -4.9)], V(-2.76, -8));
+        this.mate.look.scale.setScalar(1.1);
+      }
       this.triadStep = 'door';
       this.say('삼합회 조직원이 복도에 나타났다', 'bad');
     }
     const t = this.triad;
     if (!t) return;
+    if (this.mate) { if (this.mate.tick(dt, this.eye()) === 'gone') this.mate = null; else if (t.state === 'leaving' && this.mate.state !== 'leaving') this.mate.leave(); }
     const e = t.tick(dt, this.eye());
     if (e === 'gone') { this.triad = null; if (this.triadLater) { this.triadLater = false; this.callTriad(60); } return; }
     const walk = (points, face) => { t.path = [t.group.position.clone(), ...points]; t.index = 1; t.state = 'coming'; t.face = face; };
@@ -405,8 +458,9 @@ export class Street {
         this.say(`"좋아, 기다려 주지. 다음엔 HK$ ${this.demand}이다." · 조직 신뢰도 -3`, 'bad');
         this.triadLater = true;
         this.triadWaiting = false; this.shutter.isDown = false; this.triadStep = 'out';
-      }], ['못 낸다', () => { this.say('조직원이 가게를 뒤엎었다 · 조직 신뢰도 -15', 'bad'); sound('bad'); out(false); }]], STREET.demandTime, () => { this.say('상납금을 내지 않았다 · 조직 신뢰도 -15', 'bad'); out(false); });
-    } else if (this.triadStep === 'out' && !this.shutter.closed && t.state === 'waiting') {
+      }], ['못 낸다', () => this.standoff(t, out)]], STREET.demandTime, () => this.standoff(t, out));
+    } else if (this.triadStep === 'standoff') this.tickStandoff(dt, t);
+    else if (this.triadStep === 'out' && !this.shutter.closed && t.state === 'waiting') {
       t.state = 'leaving';
       t.hold = 0;
       t.path = [t.group.position.clone(), V(-2.76, -6.5), V(-2.76, -4.13), V(-12.5, -4)];
