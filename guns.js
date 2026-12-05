@@ -55,8 +55,8 @@ export class Guns {
     this.where = 'hand';
     this.hand = hand;
     this.obj.visible = true;
-    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, -0.02, -0.06); this.obj.rotation.set(-0.1, Math.PI / 2, 0); }   // 총열이 손 앞쪽
-    else { this.camera.add(this.obj); this.obj.position.set(0.22, -0.26, -0.62); this.obj.rotation.set(0, Math.PI / 2 + 0.06, 0); }
+    if (hand) { hand.grip.add(this.obj); this.obj.position.set(0, -0.02, -0.06); this.obj.rotation.set(0, -Math.PI / 2, 0); }   // 모델은 총열이 -X, 손잡이가 +X → 총열이 손 앞쪽(-Z)
+    else { this.camera.add(this.obj); this.obj.position.set(0.22, -0.26, -0.62); this.obj.rotation.set(0, -Math.PI / 2 + 0.06, 0); }
     sound('pick');
   }
   holster(quiet) {
@@ -124,7 +124,7 @@ export class Guns {
     if (this.kick > 0 && this.kicked) {               // 반동: 총구가 튀었다 돌아온다
       const k = this.kick;
       this.kick = Math.max(0, k - dt * 6);
-      this.kicked.rotation.z = (this.kicked === this.obj || this.xr() ? 1 : 1) * 0.35 * Math.sin(k * Math.PI);
+      this.kicked.rotation.z = -0.35 * Math.sin(k * Math.PI);   // 총열이 -X 라 z 를 빼야 총구가 위로
     }
     // 비밀 작업대 앞에서 권총을 들고 있으면 총알을 채운다
     if (this.drawn && this.ammo < GUNPLAY.ammo && this.bench.near(this.feet().setY(this.feet().y + 1))) {

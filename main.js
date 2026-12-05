@@ -134,7 +134,7 @@ async function load() {
     const chunks = []; let loaded = 0;
     for (const r of parts) {
       const reader = r.body.getReader();
-      for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); loaded += value.length; progress({ loaded, total }); }
+      for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); loaded += value.length; progress({ loaded: Math.min(loaded, total * 0.99), total }); }   // 압축 전송이면 total 이 작게 와서 100% 를 넘으므로 99% 에서 멈춤
     }
     const buf = await new Blob(chunks).arrayBuffer();
     return loader.parseAsync(buf, 'assets/');
