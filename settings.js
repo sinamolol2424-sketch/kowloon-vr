@@ -45,7 +45,7 @@ export class SettingsPanel {
   }
   draw() {
     this.mesh.userData.set([{ text: '설정', size: 46, bold: true },
-      ...ITEMS.map((i, n) => ({ text: `${n === this.at ? '▶ ' : ''}${i.name}   ${i.show(settings[i.key])}`, size: 34, color: n === this.at ? '#ffd79a' : '#b8a98a' })),
-      { text: '왼쪽 스틱으로 바꾸기 · 닫아야 걸을 수 있어요 (X)', size: 26, color: '#8f8169' }]);
+      ...ITEMS.map((i, n) => ({ text: `${n === this.at ? '▶ ' : ''}${i.name}   ${i.show(settings[i.key])}`, size: 34, color: n === this.at ? '#28f1f1' : '#cfcfcf' })),
+      { text: '왼쪽 스틱으로 바꾸기 · 닫아야 걸을 수 있어요 (X)', size: 26, color: '#a3a3a3' }]);
   }
 }

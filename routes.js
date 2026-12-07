@@ -34,7 +34,7 @@ export class Routes {
     for (const e of this.exits) snap(e.box);
     for (const x of this.passages) { x.box.to = x.to; snap(x.box); }
     this.signs = [];
-    const ring = new THREE.MeshBasicMaterial({ color: 0xffb84d, toneMapped: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    const ring = new THREE.MeshBasicMaterial({ color: 0x28f1f1, toneMapped: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
     for (const e of this.exits) {
       const g = new THREE.Group();
       g.position.copy(foot(e.box));
@@ -42,7 +42,7 @@ export class Routes {
       r.position.y = 0.03;
       g.add(r);
       const s = makePanel(0.7, 0.16, 512);
-      s.userData.set([{ text: `탈출 · ${e.name}`, size: 46, bold: true, color: '#ffb84d' }]);
+      s.userData.set([{ text: `탈출 · ${e.name}`, size: 46, bold: true }], '#28f1f1');
       s.position.y = 1.9;
       g.add(s);
       this.signs.push(s);

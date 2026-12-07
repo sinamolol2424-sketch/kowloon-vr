@@ -741,7 +741,7 @@ function drop(g) {
 
 // ---------- VR 컨트롤러 ----------
 const factory = new XRControllerModelFactory();
-const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.85 }));
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x28f1f1, transparent: true, opacity: 0.85 }));
 marker.visible = false;
 scene.add(marker);
 const hands = [0, 1].map(i => {
@@ -901,11 +901,11 @@ function drawStatus() {
   else if (gameOverPanel.visible) gameOverPanel.userData.hide();
   overPanel.visible = !!game.over && !arrest?.paper && !lost;
   overPanel.position.y = game.over?.title === '탈출 성공' ? -0.3 : 0;   // 탈출이면 위에 탈출 창, 아래 작은 결과판
-  if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 40, color: '#28f1f1' }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], '#28f1f1', 'rgba(2,40,41,.9)');
-  else if (game.over) overPanel.userData.set([{ text: game.over.title, size: 80, bold: true, color: game.over.win ? '#9dff8a' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], game.over.win ? '#9dff8a' : '#ff7b5c');
+  if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 42, bold: true }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 36, color: '#a3a3a3' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34, color: '#28f1f1' }]);
+  else if (game.over) overPanel.userData.set([{ text: game.over.title, size: 72, bold: true, color: game.over.win ? '#28f1f1' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 36, color: '#a3a3a3' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34, color: '#28f1f1' }], game.over.win ? '#28f1f1' : '#ff7b5c');
 }
 // VR 에서 바라보는 점 (키보드 F 를 썼을 때만)
-const gaze = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), new THREE.MeshBasicMaterial({ color: 0xffd79a, depthTest: false, toneMapped: false }));
+const gaze = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), new THREE.MeshBasicMaterial({ color: 0x28f1f1, depthTest: false, toneMapped: false }));
 gaze.position.z = -1;
 gaze.renderOrder = 999;
 gaze.visible = false;

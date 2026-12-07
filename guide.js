@@ -1,6 +1,6 @@
 // 처음 하는 사람을 위한 안내: 다음에 갈 곳의 화살표 + 시작할 때 조작판
 import * as THREE from 'three';
-import { makePanel } from './ui.js';
+import { makePanel, CARD } from './ui.js';
 
 const V = a => new THREE.Vector3(...a);
 export class Guide {
@@ -8,7 +8,7 @@ export class Guide {
   constructor(env) {
     Object.assign(this, env);
     this.arrow = new THREE.Group();
-    const m = new THREE.MeshBasicMaterial({ color: 0xffc04d, toneMapped: false, transparent: true, opacity: 0.9, depthTest: false });
+    const m = new THREE.MeshBasicMaterial({ color: 0x28f1f1, toneMapped: false, transparent: true, opacity: 0.9, depthTest: false });
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), m);
     cone.rotation.x = Math.PI;
     const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), m);
@@ -32,13 +32,9 @@ export class Guide {
   showBoard() {
     if (this.closed || !this.settings.guide) return;
     const vr = this.vr();
-    this.board.userData.set([
-      { text: '구룡성채 수리점', size: 80, bold: true, color: '#ffd79a' },
-      ...(vr ? ['왼쪽 스틱 걷기 · 오른쪽 스틱 돌기', '방아쇠로 바닥을 가리켜 순간이동', '옆 버튼(그립) = 집기 · 다시 누르면 놓기', '왼손 X = 설정 · 손목 = 지금 할 일'] : ['WASD 걷기 · 마우스 둘러보기', 'E 또는 클릭 = 집기 · 다시 누르면 놓기', '오른쪽 위 = 지금 할 일']).map(text => ({ text, size: 48 })),
-      { text: ' ', size: 20 },
-      { text: '노란 화살표를 따라가세요', size: 54, bold: true, color: '#9dff8a' },
-      { text: '1. 전화가 울리면 수화기를 집는다', size: 42 }, { text: '2. 부품 가방을 지하 작업대로', size: 42 }, { text: '3. 조립한 총을 손님에게', size: 42 }, { text: '경찰이 보이면 총과 가방을 숨기세요', size: 42, color: '#ff9b7c' },
-    ]);
+    const keys = vr ? ['왼쪽 스틱 걷기 · 오른쪽 스틱 돌기', '방아쇠로 바닥을 가리켜 순간이동', '그립 = 집기 · 다시 누르면 놓기', '왼손 X = 설정 · 손목 = 지금 할 일'] : ['WASD 걷기 · 마우스 둘러보기', 'E 또는 클릭 = 집기 · 다시 누르면 놓기', '오른쪽 위 = 지금 할 일'];
+    this.board.userData.paint(['guide', vr], (c, W, H) => CARD.guide(c, W, H, { title: '구룡성채 수리점', keys,
+      steps: ['전화가 울리면 수화기를 집으세요', '부품 가방을 지하 작업대로 옮기세요', '조립한 총을 손님에게 건네세요'], warn: '경찰이 보이면 총과 가방을 숨기세요' }));
     const eye = this.eye(), me = this.feet();
     this.board.position.set(me.x - 1.9, eye.y - 0.05, me.z);
     this.board.lookAt(eye.x, this.board.position.y, eye.z);

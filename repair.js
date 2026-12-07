@@ -25,7 +25,7 @@ export class Repair {
     this.panel.position.set(BENCH.x, this.benchAt.y + 0.95, BENCH.z + 0.15);
     this.panel.rotation.y = Math.PI;
     this.scene.add(this.panel);
-    this.mat = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.24, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.6 }));
+    this.mat = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.24, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x28f1f1, transparent: true, opacity: 0.6 }));
     this.mat.position.copy(this.benchAt).y += 0.015;
     this.scene.add(this.mat);
     this.screws = [];
@@ -126,8 +126,8 @@ export class Repair {
     const s = g.userData.size, spots = [[-0.32, 0.25, -0.62], [0.32, 0.1, -0.62], [0, 0.55, -0.62]];
     spots.forEach(([x, y, z], i) => {
       if (prog[i] >= REPAIR.turns) return;
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), new THREE.MeshBasicMaterial({ color: prog[i] ? 0xffd479 : 0xff7b3c, toneMapped: false }));
-      b.add(new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false, transparent: true, opacity: 0.7 })));
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), new THREE.MeshBasicMaterial({ color: prog[i] ? 0xffffff : 0x28f1f1, toneMapped: false }));
+      b.add(new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.7 })));
       b.position.set(g.position.x + x * Math.max(0.16, s.x), g.position.y + y * Math.max(0.1, s.y), g.position.z + z * Math.max(0.14, s.z));
       b.userData.turns = prog[i];
       b.userData.idx = i;
@@ -147,7 +147,7 @@ export class Repair {
     if (this.item) (this.item.userData.screwProg ??= [0, 0, 0])[s.userData.idx] = s.userData.turns;
     playClip('screw', 0.9);                        // 나사 조이는 소리 하나 (주은 녹음 '수동 나사 조이기')
     this.buzz(0.5, 60);
-    if (s.userData.turns < REPAIR.turns) { s.material.color.setHex(0xffd479); return; }
+    if (s.userData.turns < REPAIR.turns) { s.material.color.setHex(0xffffff); return; }
     s.removeFromParent();
     this.screws.splice(this.screws.indexOf(s), 1);
     if (this.screws.length) { this.say(`나사 ${this.screws.length}개 남음`); return; }
@@ -156,8 +156,8 @@ export class Repair {
   finish() {
     this.item.userData.broken = false;
     sound('good');
-    this.say(`${this.item.userData.name} 수리 완료 · 주인에게 돌려주세요`, 'good');
-    if (this.visitor) this.onFixed?.(this.visitor.name);            // 수리 완료 창 (main.js)
+    if (this.visitor) this.onFixed?.(this.visitor.name);            // 수리 완료 창이 대신 알려 줌 (같은 말 두 번 안 띄움)
+    else this.say(`${this.item.userData.name} 수리 완료 · 주인에게 돌려주세요`, 'good');            // 수리 완료 창 (main.js)
   }
   screwNear(p, reach = 0.22) {
     let best = null, d = reach;

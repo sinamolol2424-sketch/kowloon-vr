@@ -159,7 +159,7 @@ export class Police {
     this.gate.rotation.y = Math.PI;
     this.gate.visible = false;                     // 7층 전체·지하 통로를 내보낸 뒤로는 도주 루트(routes.js)의 탈출 지점을 쓴다
     const sign = makePanel(0.9, 0.22, 512);
-    sign.userData.set([{ text: '탈출구 · 배수로', size: 54, bold: true, color: '#ffb84d' }]);
+    sign.userData.set([{ text: '탈출구 · 배수로', size: 54, bold: true }], '#28f1f1');
     sign.position.set(0, 1.75, 0.06);
     this.gate.add(sign);
     this.scene.add(this.gate);

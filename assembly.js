@@ -16,8 +16,8 @@ export class Bench {
     this.stage = new THREE.Group();
     this.stage.position.copy(this.origin);
     scene.add(this.stage);
-    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.16, depthWrite: false });
-    this.hotMat = new THREE.MeshBasicMaterial({ color: 0x9dff8a, transparent: true, opacity: 0.45, depthWrite: false });
+    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false });
+    this.hotMat = new THREE.MeshBasicMaterial({ color: 0x28f1f1, transparent: true, opacity: 0.45, depthWrite: false });
     this.panel = makePanel(0.9, 0.32, 1024);         // 팀 Figma 「총 조립」 판
     this.panel.position.set(0, 0.62, -0.55);
     this.panel.rotation.x = -0.12;

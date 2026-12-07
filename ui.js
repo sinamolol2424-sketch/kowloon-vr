@@ -69,7 +69,8 @@ export function makePanel(width, height, px = 512) {
   mesh.userData.set = (lines, border, fill) => mesh.userData.paint(['set', lines, border, fill], (c) => {
     const b = recolor(border);
     const glow = b === FIG.cyan || b === FIG.red ? b : null;
-    figBox(c, pad / 2, pad / 2, W - pad, H - pad, { fill: fill ? recolor(fill) === FIG.line ? FIG.redBg : fill : FIG.bg, glow, line: glow ? null : FIG.line, r: Math.min(W, H) * 0.04, lw: Math.max(2, W / 300) });
+    const m = glow ? pad / 2 : 2;                    // 빛 테두리만 번질 자리를 남긴다 · 모서리는 모든 카드가 같게
+    figBox(c, m, m, W - m * 2, H - m * 2, { fill: fill ? recolor(fill) === FIG.line ? FIG.redBg : fill : FIG.bg, glow, line: glow ? null : FIG.line, r: W * 0.012, lw: Math.max(2, W / 300) });
     const total = lines.reduce((t, l) => t + l.size * 1.35, 0);
     let y = (H - total) / 2;
     for (const l of lines) {
@@ -155,6 +156,23 @@ export const CARD = {
       const gap = W * 0.015, sw = (W - p * 2 - gap * (segs - 1)) / segs;
       for (let i = 0; i < segs; i++) { c.fillStyle = i < done ? color : FIG.track; c.fillRect(p + i * (sw + gap), H * 0.85, sw, H * 0.04); }
     } else figBar(c, p, H * 0.85, W - p * 2, H * 0.04, k, urgent ? FIG.red : color);
+  },
+  /** 시작 안내판: 제목 · 조작 · 할 일 01 02 03 · 주의 (상태창 카드와 같은 모양, 왼쪽 정렬) */
+  guide(c, W, H, { title, keys, steps, warn }) {
+    const p = W * 0.06;
+    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012 });
+    figText(c, title, p, H * 0.09, H * 0.065, { align: 'left', bold: true });
+    c.fillStyle = '#5a5a5a'; c.fillRect(p, H * 0.155, W - p * 2, 2);
+    keys.forEach((k, i) => figText(c, k, p, H * (0.22 + i * 0.065), H * 0.05, { align: 'left', color: '#cfcfcf', max: W - p * 2 }));
+    const y0 = H * (0.28 + keys.length * 0.065);
+    figText(c, '화살표를 따라가세요', p, y0, H * 0.05, { align: 'left', color: FIG.cyan, bold: true });
+    steps.forEach((t, i) => {
+      const y = y0 + H * 0.075 + i * H * 0.09;
+      figBox(c, p, y, W - p * 2, H * 0.075, { fill: '#262626', line: FIG.line, r: 3 });
+      figText(c, `${String(i + 1).padStart(2, '0')}  ${t}`, p + W * 0.03, y + H * 0.0375, H * 0.046, { align: 'left' });
+    });
+    c.fillStyle = FIG.red; c.fillRect(p, H * 0.9, W * 0.012, H * 0.06);
+    figText(c, warn, p + W * 0.03, H * 0.93, H * 0.047, { align: 'left', color: FIG.red });
   },
   /** 대화 및 선택지: 빨간 왼쪽 띠, 작은 빨간 제목, [키], 대사 */
   talk(c, W, H, { label, text, key, sub }) {
