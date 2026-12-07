@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Intro, PlaceCard } from './intro.js';
-import { Posters } from './posters.js';
+import { Posters, SPOTS as POSTER_SPOTS } from './posters.js';
+import { Flyers } from './flyers.js';
 import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
@@ -42,8 +43,17 @@ renderer.xr.setFoveation(HEADSET ? (HQ ? 0.25 : 0.6) : 0);   // 0 = 가장자리
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 // 시작 화면 메뉴 02 VR로 들어가기 · 03 조작법 (12/7 팀 Figma 「01 시작 화면」)
-navigator.xr?.isSessionSupported('immersive-vr').then(ok => { if (ok) { $('vr').classList.remove('off'); $('vrnote').textContent = '헤드셋에서 바로'; } else { $('vrnote').textContent = '이 기기는 VR 안 됨'; document.getElementById('VRButton')?.classList.add('off'); } }).catch(() => {});
-$('vr').onclick = () => { if (!$('vr').classList.contains('off')) document.getElementById('VRButton')?.click(); };
+let loaded = false, xrOk = null;                  // 건물을 다 불러오기 전에는 VR 로도 못 들어감
+function vrReady() {
+  const on = loaded && xrOk;
+  $('vr').classList.toggle('off', !on);
+  $('vrnote').textContent = xrOk === false ? '이 기기는 VR 안 됨' : !loaded ? '불러오는 중' : xrOk ? '헤드셋에서 바로' : '헤드셋 연결 필요';
+  document.getElementById('VRButton')?.classList.toggle('off', !on);
+}
+navigator.xr?.isSessionSupported('immersive-vr').then(ok => { xrOk = ok; vrReady(); }).catch(() => { xrOk = false; vrReady(); });
+if (!navigator.xr) xrOk = false;
+vrReady();
+$('vr').onclick = () => { if (loaded && !$('vr').classList.contains('off')) document.getElementById('VRButton')?.click(); };
 $('howtoBtn').onclick = () => { $('howto').hidden = !$('howto').hidden; };
 
 const scene = new THREE.Scene();
@@ -80,7 +90,8 @@ addEventListener('resize', () => {
   if (!renderer.xr.isPresenting) renderer.setSize(innerWidth, innerHeight);
 });
 
-const zones = { z7: [], z6: [], zf: [], za: [] };       // 안 보이는 층은 그리지 않는다
+const zones = { z7: [], z6: [], zf: [], za: [] };
+let flyers = null;       // 안 보이는 층은 그리지 않는다
 // ---------- 불러오기 ----------
 const loader = new GLTFLoader();
 loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
@@ -129,7 +140,7 @@ async function load() {
   floor.updateMatrixWorld();
 
   let lastStep = performance.now();
-  const stage = (text, pct) => { $('load').textContent = text; $('loadbar').style.width = `${pct}%`; lastStep = performance.now(); };
+  const stage = (text, pct) => { $('load').textContent = text; $('loadbar').style.width = `${pct}%`; $('play').style.setProperty('--p', `${pct}%`); $('playtxt').textContent = `불러오는 중 ${Math.floor(pct)}%`; lastStep = performance.now(); };
   const slow = setInterval(() => {          // 30초 넘게 아무 진척이 없으면 안내
     if ($('play').disabled === false) return clearInterval(slow);
     if (performance.now() - lastStep > 30000 && !$('load').textContent.includes('새로고침')) $('load').textContent += ' · 오래 걸리면 새로고침(Ctrl+Shift+R)';
@@ -173,6 +184,10 @@ async function load() {
   shop.scene.traverse(o => { const z = /^(z7|z6|zf|za)_/.exec(o.name) ?? /^(z7|z6|zf|za)_/.exec(o.parent?.name ?? ''); if (o.isMesh && z) zones[z[1]].push(o); });
   solid = shop.scene;
   for (const o of zones.z7) if (/Slab|Floor_Tile/.test(o.name + ' ' + (o.parent?.name ?? ''))) o.userData.lid = true;
+  try { const probes = [];                               // 7층 남·북 복도에서 벽 쪽으로 (빈 벽 찾기)
+    for (let x = -18; x <= 18; x += 0.9) for (const [z, dz, h] of [[-3.6, -1, 1.5], [3.6, 1, 1.65]]) probes.push([new THREE.Vector3(x + (dz > 0 ? 0.45 : 0), 21.6 + h + ((Math.round(x * 7) % 3) * 0.08), z), new THREE.Vector3(0, 0, dz)]);
+    for (let x = -17; x <= 17; x += 2.2) for (let z = -15; z <= 9; z += 2.2) if (Math.abs(z) > 3) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) probes.push([new THREE.Vector3(x, 21.6 + 1.55, z), new THREE.Vector3(dx, 0, dz)]);   // 방 안 벽
+    flyers = new Flyers({ scene, zones, placeName, light: LIGHT, avoid: POSTER_SPOTS, solid: shop.scene, probes, extra: 10 }); } catch (e) { console.warn('전단지', e); }   // 모델의 옛 전단지 → 새 전단지 (12/8)
 
   bagModel = (await loader.loadAsync('assets/briefcase.glb')).scene;
   // 위층 총기 보관함 모델 (건물 구울 때 빼고 웹이 따로 그린다, 자리는 map.json locker)
@@ -282,7 +297,8 @@ async function load() {
   yaw = Math.PI / 2;
   loader.loadAsync = loadOne;              // 게임 중에 받는 것은 셈하지 않음
   $('load').textContent = '준비됐어요'; $('loadbar').style.width = '100%';
-  $('play').disabled = false;
+  $('play').disabled = false; $('playtxt').textContent = 'PC로 들어가기';
+  loaded = true; vrReady();
 }
 
 /** 카운터에 부품 가방을 놓는다 (이미 있으면 그 위에) */
@@ -1102,7 +1118,8 @@ function tickVR(dt) {
     marker.visible = true;
   }
 }
-renderer.xr.addEventListener('sessionstart', () => { $('start').hidden = true; rig.rotation.y = yaw; rig.scale.setScalar(1.15); camera.rotation.set(0, 0, 0); applySettings(); begin(); });
+renderer.xr.addEventListener('sessionstart', () => { if (!loaded) { renderer.xr.getSession()?.end(); return; }   // 에뮬레이터 'Enter XR' 등으로 불러오기 전에 들어오면 돌려보냄
+  $('start').hidden = true; rig.rotation.y = yaw; rig.scale.setScalar(1.15); camera.rotation.set(0, 0, 0); applySettings(); begin(); });
 renderer.xr.addEventListener('sessionend', () => { $('start').hidden = false; yaw = rig.rotation.y; rig.rotation.y = 0; rig.scale.setScalar(1); camera.position.set(0, EYE, 0); applySettings(); });
 
 // ---------- 조립할 때 작업대를 내려다보기 (PC 만. VR 은 시점을 움직이면 멀미가 난다) ----------
@@ -1237,5 +1254,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { rig, camera, goTo, get posters() { return posters; }, get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
+window.dev = { rig, camera, goTo, get posters() { return posters; }, get flyers() { return flyers; }, get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };
