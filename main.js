@@ -8,7 +8,7 @@ import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won, figWrap } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -391,10 +391,13 @@ toast.renderOrder = 998;
 toast.visible = false;
 camera.add(toast);
 let toastLeft = 0, toastText = '', toastKind = 'normal';
+const toastCtx = document.createElement('canvas').getContext('2d');
+function toastLines(text) { return figWrap(toastCtx, text, 40, 768 * 0.9); }
 function say(text, kind = 'normal') {
   toastText = text; toastKind = kind;
   toastLeft = 3.2;
-  toast.userData.set([{ text, size: 44 }], { bad: '#ff7b5c', good: '#9dff8a', normal: '#e9a94a' }[kind]);
+  const long = String(text).replace(/'/g, '').length > 17;   // 길면 줄이지 말고 두 줄로 (VR 에서 읽히게)
+  toast.userData.set(long ? toastLines(text).map(t => ({ text: t, size: 40 })) : [{ text, size: 44 }], { bad: '#ff7b5c', good: '#9dff8a', normal: '#e9a94a' }[kind]);
 }
 
 // ---------- 바닥 ----------
@@ -939,7 +942,7 @@ overPanel.renderOrder = 997;
 camera.add(overPanel);
 function drawStatus() {
   const money = won(game.money);
-  wrist.userData.set([{ text: money, size: 62, bold: true }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 36, color: '#28f1f1' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 24, color: '#8f8169' }]);
+  wrist.userData.set([{ text: money, size: 62, bold: true }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 36, color: '#28f1f1' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 28, color: '#8f8169' }]);
   { const st = $('status'), el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };   // 06 오른쪽 위 상태
     const info = el('info', `조직 신뢰 ${game.trust}   ·   경고 ${game.warnings}/3${guns?.owned ? `   ·   권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}`);
     const cop = el('cop', ''); cop.append(el('en', 'POLICE'), ...[1, 2, 3].map(i => el(i <= police.phase ? 'seg on' : 'seg', '')));
@@ -1163,16 +1166,16 @@ renderer.setAnimationLoop(() => {
   }
   if (repairedPanel.visible) {                              // 수리 완료 창은 작게: VR 0.9 m, PC 화면 폭 40%
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
-    repairedPanel.userData.fit = renderer.xr.isPresenting ? 0.9 / 0.55 : Math.min(1.6, hw * 0.4 / 0.55);
+    repairedPanel.userData.fit = renderer.xr.isPresenting ? 1.0 / 0.55 : Math.min(1.6, hw * 0.4 / 0.55);
     repairedPanel.userData.tick(dt);
     if (game?.over || arrest?.active || raidPanel.visible) repairedPanel.userData.hide();
   }
   {                                                        // 오프닝·공간 이름표 크기: VR 은 그대로, PC 는 화면 폭에 맞춤
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2, vr = renderer.xr.isPresenting;
     intro.fit = vr ? 1 : Math.min(1.1, hw * 0.92 / 1.6);
-    placeCard.fit = vr ? 1.25 : Math.min(1.4, hw * 0.34 / 0.62);
+    placeCard.fit = vr ? 1.5 : Math.min(1.4, hw * 0.34 / 0.62);
     intro.tick(dt); placeCard.tick(dt);
-    posters.fit = placeCard.fit * 1.05; posters.tick(dt, camera.getWorldPosition(new THREE.Vector3()), !started || intro.active || !!game?.over || !!arrest?.active);
+    posters.fit = vr ? 1.35 : placeCard.fit; posters.tick(dt, camera.getWorldPosition(new THREE.Vector3()), !started || intro.active || !!game?.over || !!arrest?.active);
     document.body.classList.toggle('intro', intro.active);        // 오프닝 동안 PC 화면 글자 숨김
     if (game?.over || arrest?.active || police?.raid) placeCard.hide();
   }

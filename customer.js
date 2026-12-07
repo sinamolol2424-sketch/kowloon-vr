@@ -54,7 +54,7 @@ export class Customer {
       this.turn(Math.atan2(viewer.x - this.group.position.x, viewer.z - this.group.position.z), dt);
       this.walk += (0 - this.walk) * Math.min(1, dt * 8);
       this.pose();
-      if (this.panel.visible) this.panel.lookAt(viewer.x, this.panel.getWorldPosition(new THREE.Vector3()).y, viewer.z);
+      if (this.panel.visible) this.facePanel(viewer);
       return null;
     }
     if (this.state === 'coming' || this.state === 'leaving') {
@@ -73,8 +73,17 @@ export class Customer {
     } else this.turn(Math.atan2(this.face.x - this.group.position.x, this.face.z - this.group.position.z), dt);
     this.walk += ((moving ? 1 : 0) - this.walk) * Math.min(1, dt * 8);
     this.pose();
-    if (this.panel.visible) this.panel.lookAt(viewer.x, this.panel.getWorldPosition(new THREE.Vector3()).y, viewer.z);
+    if (this.panel.visible) this.facePanel(viewer);
     return event;
+  }
+  /** 머리 위 판: 나를 보고, 멀수록 커져서 글자가 늘 비슷한 크기로 보인다 (VR 에서 2 m 밖 말풍선이 안 읽혀서, 12/8) */
+  facePanel(viewer) {
+    const p = this.panel, own = this.group.scale.x || 1;
+    const d = Math.hypot(viewer.x - this.group.position.x, viewer.z - this.group.position.z);
+    const k = THREE.MathUtils.clamp(d / 1.1, 1, 2.6) * (p.userData.base ?? 1) / own;
+    p.scale.setScalar(k);
+    p.position.y = (2.3 + 0.11 * (k * own - 1)) / own;
+    p.lookAt(viewer.x, p.getWorldPosition(new THREE.Vector3()).y, viewer.z);
   }
   turn(yaw, dt) {
     let d = (yaw - this.group.rotation.y + Math.PI) % (Math.PI * 2);

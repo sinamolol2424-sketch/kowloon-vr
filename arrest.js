@@ -6,7 +6,7 @@ import { makeHand } from './hands.js';
 import { loadPaper, drawNewspaper, PAPER_SIZE } from './paper.js';
 
 export const CUFF = { scale: 0.053, ring: 0.2, chainLen: 1.37, wrist: 0.07, up: 0.035, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 팔뚝 가운데 높이(m), 자물쇠 위치, 기울기
-export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78 };   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
+export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78, paperSpin: 1.0, paperTurns: 1 };   // paperSpin = 신문이 빙글 돌며 날아오는 시간(초), paperTurns = 도는 바퀴 수 (12/8 팀)   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const ease = t => 1 - Math.pow(1 - THREE.MathUtils.clamp(t, 0, 1), 3);
@@ -314,7 +314,11 @@ export class Arrest {
       const tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.92;
       d = Math.max(p.height / 2 / tv, p.width / 2 / (tv * cam.aspect));
     }
-    this.board.position.z = -d;
+    // 옛날 영화처럼 멀리서 작게 빙글 돌며 날아와 멈춘다 (화면 전체가 아니라 신문만 돌아서 VR 에서도 덜 어지러움)
+    const a = ease(this.t / ARREST.paperSpin);
+    this.board.position.z = -d - (1 - a) * 2.5;
+    this.board.rotation.z = (1 - a) * Math.PI * 2 * ARREST.paperTurns;
+    this.board.scale.setScalar(0.15 + 0.85 * a);
   }
   tickCuff() {
     const t = this.t;

@@ -1,6 +1,6 @@
 // 7층 골목 벽보 (12/8, 팀: "전단지 직접 그려줘") — 1980년대 성채 벽에 붙은 종이를 캔버스로 그리고, 가까이서 보면 뜻을 읽어 준다
 import * as THREE from 'three';
-import { makePanel, figBox, figText, figFonts, FIG } from './ui.js';
+import { makePanel, figBox, figText, figWrap, figFonts, FIG } from './ui.js';
 
 const SEAL = '"Noto Serif TC", "Songti TC", "PingFang TC", serif';
 
@@ -148,10 +148,10 @@ export class Posters {
     });
     figFonts().then(() => document.fonts.load(`900 40px ${SEAL}`, POSTERS.map(p => p.big.join('') + p.lines.join('') + p.foot + (p.stamp ?? '')).join(''))).then(make).catch(() => {});
     // 읽기 판 (화면 아래)
-    this.panel = makePanel(0.66, 0.2, 1000);
+    this.panel = makePanel(0.7, 0.3, 1000);           // VR 에서 읽히게 본문을 두 줄로 (12/8)
     this.panel.material.depthTest = false;
     this.panel.renderOrder = 994;
-    this.panel.position.set(0, -0.45, -1.1);      // 벽보를 가리지 않게 아래쪽
+    this.panel.position.set(0, -0.4, -1.1);       // 벽보를 가리지 않게 아래쪽
     this.panel.visible = false;
     camera.add(this.panel);
     this.cur = null; this.look = 0; this.a = 0; this.fit = 1;
@@ -186,12 +186,14 @@ export class Posters {
     const p = m.userData.p;
     this.panel.userData.paint(['poster', p.id], (c, W, H) => {
       figBox(c, 2, 2, W - 4, H - 4, { lw: W / 250 });
-      figText(c, p.big.join(''), W * 0.045, H * 0.5, H * 0.3, { face: 'seal', align: 'left', color: FIG.red });
-      const x = W * 0.045 + (p.big.join('').length > 2 ? H * 1.25 : H * 0.7);
-      figText(c, 'NOTICE · 벽보', x, H * 0.16, H * 0.085, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.2 });
-      figText(c, p.title, x, H * 0.36, H * 0.15, { bold: true, align: 'left', max: W - x - W * 0.04 });
-      figText(c, p.body, x, H * 0.6, H * 0.095, { align: 'left', color: FIG.dim, max: W - x - W * 0.04 });
-      if (p.hint) figText(c, p.hint, x, H * 0.82, H * 0.085, { align: 'left', max: W - x - W * 0.04 });
+      const big = p.big.join('');
+      figText(c, big, W * 0.045, H * 0.5, H * 0.22, { face: 'seal', align: 'left', color: FIG.red });
+      const x = W * 0.045 + (big.length > 2 ? H * 0.95 : H * 0.55), max = W - x - W * 0.04;
+      figText(c, 'NOTICE · 벽보', x, H * 0.12, H * 0.06, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.2 });
+      figText(c, p.title, x, H * 0.27, H * 0.12, { bold: true, align: 'left', max });
+      let y = H * 0.45;
+      for (const l of figWrap(c, p.body, H * 0.078, max)) { figText(c, l, x, y, H * 0.078, { align: 'left', color: FIG.dim, max }); y += H * 0.105; }
+      if (p.hint) for (const l of figWrap(c, p.hint, H * 0.072, max)) { y += H * 0.01; figText(c, l, x, y, H * 0.072, { align: 'left', max }); y += H * 0.09; }
     });
   }
   hide() { this.cur = null; this.a = 0; this.panel.visible = false; }

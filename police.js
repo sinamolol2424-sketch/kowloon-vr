@@ -83,7 +83,7 @@ class Cop {
     this.path = null;
     this.pause = 0;
     this.spot = 0;
-    this.body.panel.scale.setScalar(0.6);
+    this.body.panel.scale.setScalar(0.6); this.body.panel.userData.base = 0.6;
     this.fan = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd479, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     this.fan.frustumCulled = false;
     this.fan.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21 * 3), 3));

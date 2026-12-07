@@ -63,6 +63,28 @@ export function figText(c, text, x, y, size, { color = FIG.text, bold = false, a
   c.letterSpacing = '0px';
   return size;
 }
+/** 긴 글을 폭 max 안에서 줄로 나눈다 (띄어쓰기 기준, '…' 강조는 안 쪼갬). 최대 n 줄, 넘치면 마지막 줄에 몰아 넣음(figText 가 줄여 맞춤) */
+export function figWrap(c, text, size, max, n = 2, { bold = false, face = null } = {}) {
+  c.font = fontOf(size, bold, face);
+  const words = String(text).match(/'[^']*'\S*|\S+/g) ?? [];
+  const w = s => c.measureText(s.replace(/'/g, '')).width;
+  const lines = [];
+  let cur = '';
+  for (const word of words) {
+    const next = cur ? cur + ' ' + word : word;
+    if (cur && w(next) > max && lines.length < n - 1) { lines.push(cur); cur = word; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length === 2) {                         // 두 줄이면 길이를 고르게 (한 단어만 남는 줄이 없게)
+    let best = null;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), m = Math.max(w(a), w(b));
+      if (!best || m < best.m) best = { m, a, b };
+    }
+    if (best && best.m <= max) return [best.a, best.b];
+  }
+  return lines;
+}
 /** 막대 (남은 시간 등) */
 export function figBar(c, x, y, w, h, k, color = FIG.cyan) {
   c.fillStyle = FIG.track; c.fillRect(x, y, w, h);
