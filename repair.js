@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Customer } from './customer.js';
 import { makePanel, sound, playClip, won, CARD } from './ui.js';
+import { TUTORIAL } from './dialogue.js';
 
 /** 이웃의 집 (방 가운데, 웹 좌표) — 물건을 맡기면 여기로 돌아가 기다린다 */
 const HOMES = { junk: [-11.21, -8.64], food: [7.02, -7.92], clinic: [-13.68, 8.55], resident: [-7.38, 10.26], dealer: [0.27, 12.06], gamble: [8.37, 8.96] };
@@ -42,9 +43,28 @@ export class Repair {
     this.clearScrews();
     if (!keep) this.trust = { ...START };
     if (this.next !== Infinity) this.next = REPAIR.first;
+    if (this.tut) { const t = this.tut; this.tut = null; if (!t.fired) t.onDone?.(true); }
+    this.lines = null;
     this.idle();
   }
   begin() { if (this.next === Infinity) this.next = REPAIR.first; }
+  /** 첫 손님 튜토리얼: 고물상 주인이 녹음기를 들고 와서 말로 가르쳐 준다. 끝나면(또는 150초 지나면) onDone */
+  tutorial(onDone) { this.tut = { onDone, t: 0, fired: false }; this.next = 1.5; }
+  finishTutorial() { const t = this.tut; if (t && !t.fired) { t.fired = true; t.onDone?.(); } }
+  /** 말 여러 줄을 차례로 (street 말풍선). 다 끝나면 then */
+  speak(v, list, then) { this.lines = { v, list: [...list], then, gap: 0.3 }; }
+  tickLines(dt) {
+    const l = this.lines;
+    if (!l) return;
+    if (l.v.state === 'gone') { this.lines = null; l.then?.(); return; }
+    if (this.street.speaker?.who === l.v) return;
+    l.gap -= dt;
+    if (l.gap > 0) return;
+    if (!l.list.length) { this.lines = null; l.then?.(); return; }
+    const text = l.list.shift();
+    this.street.talk(l.v, text, Math.max(2.6, text.length * 0.11));
+    l.gap = 0.25;
+  }
   idle() { this.panel.userData.set([{ text: '수리 작업대', size: 46, bold: true }, { text: '이웃이 맡긴 물건을 여기에', size: 32 }]); }
   /** 급습 때 시간을 벌어 주는 이웃 */
   friends() { return Object.keys(this.trust).filter(id => this.trust[id] >= REPAIR.open); }
@@ -57,10 +77,16 @@ export class Repair {
     return (await this.cache[file]).clone();
   }
   async visit() {
+    const tut = this.tut && !this.tut.came && this.street.models.junk;
     const ids = Object.keys(START).filter(id => this.street.models[id] && !this.street.people.some(p => p.id === id));
     const low = ids.filter(id => this.trust[id] < REPAIR.open), pool = low.length ? low : ids;
-    if (!pool.length) return;
-    const id = pool[Math.floor(Math.random() * pool.length)], names = Object.keys(ITEMS), name = names[Math.floor(Math.random() * names.length)];
+    if (!pool.length && !tut) return;
+    let id = pool[Math.floor(Math.random() * pool.length)], names = Object.keys(ITEMS), name = names[Math.floor(Math.random() * names.length)];
+    if (tut) {                                       // 튜토리얼: 고물상 주인 · 녹음기 (산책 중이면 데려온다)
+      id = 'junk'; name = TUTORIAL.item; this.tut.came = true;
+      for (const p of this.street.people.filter(p => p.id === id)) p.remove();
+      this.street.people = this.street.people.filter(p => p.id !== id);
+    }
     this.loading = true;
     let look;
     try { look = await this.model(ITEMS[name]); } catch (e) { console.error(e); this.loading = false; return; }
@@ -68,7 +94,7 @@ export class Repair {
     if (this.police.raid || this.visitor) return;
     const v = new Customer(this.street.models[id], this.scene, [V(7.5, -4), V(-2.76, -4.13), V(-2.76, -6.5), SPOT.clone()], V(0.2, -8.5));
     if (id === 'dealer' || id === 'clinic') v.look.scale.setScalar(1.12);
-    Object.assign(v, { id, name: NAMES[id], itemName: name, left: REPAIR.wait, given: false });
+    Object.assign(v, { id, name: NAMES[id], itemName: name, left: tut ? Infinity : REPAIR.wait, given: false, tutorial: !!tut });
     const item = new THREE.Group(), box = new THREE.Box3().setFromObject(look), mid = box.getCenter(new THREE.Vector3());
     look.position.sub(mid);
     item.add(look);
@@ -87,11 +113,12 @@ export class Repair {
     if (!v || v.state !== 'waiting' || v.given) return null;
     v.given = true;
     v.carrying = false;
-    v.left = REPAIR.time;
+    v.left = v.tutorial ? Infinity : REPAIR.time;
     this.item = v.carry;
     v.carry = null;
     this.scene.attach(this.item);
     this.grabbables.push(this.item);
+    if (v.tutorial) { this.say(`${this.item.userData.name}을(를) 받았다 · 수리 작업대로`, 'good'); this.speak(v, TUTORIAL.take, () => this.goHome(v)); return this.item; }
     this.say(`${this.item.userData.name}을(를) 받았다 · ${REPAIR.time}초 안에 고쳐서 ${v.name}의 집으로 갖다 주세요`);
     this.goHome(v);
     return this.item;
@@ -173,6 +200,7 @@ export class Repair {
     this.addTrust(v.id, REPAIR.trust);
     sound('good');
     this.say(`${v.name} 신뢰도 ${this.trust[v.id]} · ${won(REPAIR.pay)}${this.trust[v.id] >= REPAIR.open ? ' · 급습 때 도와준다' : ''}`, 'good');
+    if (v.tutorial) { v.thanked = true; this.speak(v, TUTORIAL.done, () => { this.finishTutorial(); this.tut = null; if (this.visitor === v) this.leave(); }); return; }
     this.leave();
   }
   addTrust(id, n) { this.trust[id] = THREE.MathUtils.clamp(this.trust[id] + n, 0, 100); }
@@ -201,6 +229,8 @@ export class Repair {
 
   tick(dt) {
     if (this.police.raid) { if (this.visitor || this.item) this.reset(); return; }
+    if (this.tut && !this.tut.fired && (this.tut.t += dt) > 150) this.finishTutorial();   // 튜토리얼을 안 해도 전화는 온다
+    this.tickLines(dt);
     if (this.homeward) { const w = this.homeward; if (w.tick(dt, this.eye()) === 'arrived' || w.state === 'gone') { w.remove(); this.homeward = null; } }
     const v = this.visitor, g = this.game;
     this.mat.visible = !!this.item && this.item.userData.broken && !this.screws.length;
@@ -217,13 +247,18 @@ export class Repair {
     if (e === 'gone') { this.visitor = null; return; }
     if (e === 'arrived') { v.panel.visible = true; if (v.goingHome) { v.atHome = true; v.goingHome = false; this.say(`${v.name}이(가) 집에서 기다린다 · 고치면 갖다 주세요`); } }
     if (v.state !== 'waiting') return;
+    if (v.tutorial && !v.greeted && !v.given) { v.greeted = true; this.speak(v, TUTORIAL.arrive); }
+    if (v.thanked) return;
     v.left -= dt;
     const name = v.itemName, fixed = this.item && !this.item.userData.broken;
-    const sec = Math.max(0, Math.ceil(v.left)), mmss = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    const sec = Math.max(0, Math.ceil(v.left)), mmss = v.tutorial ? '--:--' : `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
     const sub = !v.given ? '의뢰인의 물건을 받아주세요.' : fixed ? '다 고쳤어요? 돌려주세요.' : '수리 작업대에서 고쳐 주세요.';
-    v.panel.userData.paint(['req', name, sub, sec], (c, W, H) => CARD.task(c, W, H, { tag: 'REQUEST / 수리 의뢰', time: mmss, title: `${name} 수리`, sub,   // 팀 Figma 「의뢰 요청」
-      k: v.left / (v.given ? REPAIR.time : REPAIR.wait), urgent: v.left < 20 }));
-    v.panel.visible = true;
+    const talking = this.street.speaker?.who === v || this.lines?.v === v;   // 말하는 동안은 말풍선이 판을 쓴다
+    if (!talking) {
+      v.panel.userData.paint(['req', name, sub, v.tutorial ? -1 : sec], (c, W, H) => CARD.task(c, W, H, { tag: 'REQUEST / 수리 의뢰', time: mmss, title: `${name} 수리`, sub,   // 팀 Figma 「의뢰 요청」
+        k: v.tutorial ? 1 : v.left / (v.given ? REPAIR.time : REPAIR.wait), urgent: v.left < 20 }));
+      v.panel.visible = true;
+    }
     this.panel.userData.set(this.screws.length ? [{ text: '나사 조이기', size: 46, bold: true }, { text: `${this.screws.length}개 남음`, size: 34 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: `${v.name}의 집에 갖다 주세요`, size: 32 }]
       : this.item ? [{ text: '여기에 내려놓기', size: 46, bold: true }, { text: name, size: 34 }] : [{ text: '수리 작업대', size: 46, bold: true }, { text: '의뢰인에게 물건을 받으세요', size: 32 }]);
     if (v.left <= 0) { if (v.given) this.lose('수리 시간을 넘겼다', REPAIR.late); else this.lose('의뢰인을 그냥 보냈다', REPAIR.missed); }

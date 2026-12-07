@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { Intro, PlaceCard } from './intro.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
@@ -337,7 +338,21 @@ function restart() {
   repair.reset(keepRun);
   fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); });
 }
-function begin() { preloadSounds(); if (game && game.nextCall === Infinity) { game.nextCall = 12; repair.begin(); setTimeout(() => guide.showBoard(), 400); say('조직의 전화를 기다리세요 · 카운터 전화기'); } }
+/** 처음 들어갈 때: 셔터가 내려진 채 오프닝 → 셔터를 올리며 시작 → 첫 손님(고물상 주인) 튜토리얼 → 끝나면 조직 전화 (12/8 교수님 피드백) */
+function begin() {
+  preloadSounds();
+  if (!game || started || game.nextCall !== Infinity) return;
+  started = true;
+  if (shutter && !shutter.isDown) { shutter.isDown = true; shutter.t = 1; }
+  intro.start(afterIntro, renderer.xr.isPresenting);
+}
+function afterIntro() {
+  if (shutter?.isDown && !police.raid) shutter.toggle();
+  lastPlace = '';
+  repair.begin();
+  repair.tutorial(skipped => { if (skipped || game.over) return; game.nextCall = 6; say('카운터 전화가 곧 울립니다 · 조직의 일', 'good'); });
+  setTimeout(() => guide.showBoard(), 1800);
+}
 function applySettings() {
   renderer.toneMappingExposure = 0.95 * settings.bright;
   liftY = renderer.xr.isPresenting ? settings.height : 0;
@@ -634,6 +649,7 @@ function handAt() {
 }
 function toggleHeld() {
   if (!police) return;
+  if (intro.active) { intro.skip(); return; }
   if (arrest?.active) { arrest.press(); return; }
   if (game.over) { if (renderer.xr.isPresenting) restart(); return; }
   if (renderer.xr.isPresenting) gaze.visible = true;         // VR 에서 키보드 F = 바라보는 것 집기 (에뮬레이터용)
@@ -761,6 +777,7 @@ const hands = [0, 1].map(i => {
   c.addEventListener('connected', e => { hand.source = e.data; grip.userData.side = e.data.handedness === 'left' ? 'L' : 'R'; if (e.data.handedness === 'left') attachWrist(hand); dressHand(hand); });
   c.addEventListener('disconnected', () => { hand.source = null; });
   c.addEventListener('selectstart', () => {
+    if (intro.active) { intro.skip(); return; }
     if (arrest?.active) { arrest.press(); return; }
     if (guns?.heldGun(hand) && !game?.over) { guns.fire(hand); return; }
     if (game?.over) { if (!arrest?.paper || arrest.t > 1.2) restart(); return; }
@@ -788,6 +805,7 @@ const hands = [0, 1].map(i => {
   };
   hand.letGo = letGo;
   c.addEventListener('squeezestart', () => {
+    if (intro.active) { intro.skip(); return; }
     if (arrest?.active) { arrest.press(); return; }
     if (pickChoice(hand)) return;
     if (guns && !hand.held && !hand.part && guns.hand !== hand && guns.vrGrab(hand, grip.getWorldPosition(new THREE.Vector3()))) { buzz(hand, 0.5, 60); return; }
@@ -844,6 +862,9 @@ function attachWrist(hand) {
   panel.mesh.rotation.x = -0.35;
   hand.grip.add(wrist, panel.mesh);
 }
+const intro = new Intro(camera);                  // 오프닝 (1984 九龍城寨 소개, 12/8)
+const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 이름표
+let started = false, lastPlace = '';
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
 camera.add(raidPanel);
@@ -1126,6 +1147,14 @@ renderer.setAnimationLoop(() => {
     repairedPanel.userData.tick(dt);
     if (game?.over || arrest?.active || raidPanel.visible) repairedPanel.userData.hide();
   }
+  {                                                        // 오프닝·공간 이름표 크기: VR 은 그대로, PC 는 화면 폭에 맞춤
+    const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2, vr = renderer.xr.isPresenting;
+    intro.fit = vr ? 1 : Math.min(1.1, hw * 0.92 / 1.6);
+    placeCard.fit = vr ? 1.25 : Math.min(1.4, hw * 0.34 / 0.62);
+    intro.tick(dt); placeCard.tick(dt);
+    document.body.classList.toggle('intro', intro.active);        // 오프닝 동안 PC 화면 글자 숨김
+    if (game?.over || arrest?.active || police?.raid) placeCard.hide();
+  }
   const escaped = game?.over?.title === '탈출 성공';
   if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
   if (!escaped && escapePanel.visible) escapePanel.userData.hide();
@@ -1134,7 +1163,7 @@ renderer.setAnimationLoop(() => {
     arrest?.tick(dt);
     { const cuffed = !!arrest?.fx.visible; for (const h of hands) h.grip.visible = !cuffed; }   // 수갑 장면에서는 수갑 찬 두 손만 (VR 손은 숨김)
     guns?.tick(dt);
-    if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
+    if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active && !intro.active) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
     for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up || o.userData.lid);   // 지하에서도 7층 바닥판(지하 천장)은 보인다
     routes.tick();
@@ -1171,7 +1200,8 @@ renderer.setAnimationLoop(() => {
         h.dataset.kind = kind; }                     // UI 규칙: 왼쪽 띠 — 좋은 일 청록, 나쁜 일 빨강 (index.html)
     }
     tickPortals();
-    $('where').textContent = placeName(rig.position);
+    { const pn = placeName(rig.position); $('where').textContent = pn;
+      if (pn !== lastPlace && started && !intro.active && !police?.raid && !game?.over) { lastPlace = pn; placeCard.enter(pn); } }
     for (const g of grabbables) if (g.userData.fall !== undefined) {
       g.position.y = Math.max(g.userData.fall, g.position.y - 4 * dt);
       if (g.position.y <= g.userData.fall) delete g.userData.fall;

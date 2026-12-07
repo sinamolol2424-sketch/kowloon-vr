@@ -274,6 +274,6 @@ export class Game {
     if (c) return this.heldGuns().includes(c.code) ? `손님에게 '${c.code}' 건네기` : this.stock.includes(c.code) ? `보관함에서 '${c.code}' 꺼내기` : `'${c.code}' 총이 필요하다`;
     if (this.heldGuns().length) return '총을 보관함에 넣기';
     if (this.bagCount()) return '부품 가방을 비밀 작업대로';
-    return '전화를 기다리는 중';
+    return this.nextCall === Infinity ? '이웃이 찾아올 거예요' : '전화를 기다리는 중';
   }
 }

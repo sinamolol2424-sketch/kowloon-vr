@@ -34,7 +34,7 @@ export class Guide {
     const vr = this.vr();
     const keys = vr ? ['왼쪽 스틱 걷기 · 오른쪽 스틱 돌기', '방아쇠로 바닥을 가리켜 순간이동', '그립 = 집기 · 다시 누르면 놓기', '왼손 X = 설정 · 손목 = 지금 할 일'] : ['WASD 걷기 · 마우스 둘러보기', 'E 또는 클릭 = 집기 · 다시 누르면 놓기', '오른쪽 위 = 지금 할 일'];
     this.board.userData.paint(['guide', vr], (c, W, H) => CARD.guide(c, W, H, { title: '구룡성채 수리점', keys,
-      steps: ['전화가 울리면 수화기를 집으세요', '부품 가방을 지하 작업대로 옮기세요', '조립한 총을 손님에게 건네세요'], warn: '경찰이 보이면 총과 가방을 숨기세요' }));
+      steps: ['이웃이 맡긴 물건을 수리 작업대에서 고치세요', '전화가 울리면 수화기를 집으세요', '부품 가방을 지하에서 총으로 조립하세요'], warn: '경찰이 보이면 총과 가방을 숨기세요' }));
     const eye = this.eye(), me = this.feet();
     this.board.position.set(me.x - 1.9, eye.y - 0.05, me.z);
     this.board.lookAt(eye.x, this.board.position.y, eye.z);
