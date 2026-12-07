@@ -200,6 +200,7 @@ async function load() {
   handModels = await loadHands(loader).catch(e => { console.error('hands', e); return null; });   // 주인공 팔뚝·손 (hands.js)
   for (const h of hands) dressHand(h);
   const cuffKit = await loader.loadAsync('assets/cuffs.glb').then(g => g.scene).catch(() => null);   // 체포 수갑 (Tools/web_cuffs.py)
+  const copHand = await loader.loadAsync('assets/cop_hand.glb').then(g => g.scene).catch(() => null);   // 수갑 채우는 경찰 손 = 경찰 모델의 오른손 (Tools/web_cop_hand.py)
   shutter = new Shutter(scene, nav, map.shutter, shutterModel);
   const phone = (await loader.loadAsync('assets/phone.glb')).scene;
   game = new Game({
@@ -249,7 +250,7 @@ async function load() {
   street.guns = guns;
   street.hurt = () => { fadeTo(() => {}); sound('bump'); };
   arrest = new Arrest({
-    hands: handModels, cuffKit, scene, camera, game, police, repair, say, feet, place: () => placeName(feet()), ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
+    hands: handModels, cuffKit, copHand, scene, camera, game, police, repair, say, feet, place: () => placeName(feet()), ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
     buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
     end: text => game.end(text, '체포', false),
     onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다

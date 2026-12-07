@@ -6,7 +6,7 @@ import { makeHand } from './hands.js';
 import { loadPaper, drawNewspaper, PAPER_SIZE } from './paper.js';
 
 export const CUFF = { scale: 0.053, ring: 0.2, chainLen: 1.37, wrist: 0.07, up: 0.035, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 팔뚝 가운데 높이(m), 자물쇠 위치, 기울기
-export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78, paperSpin: 1.0, paperTurns: 1 };   // paperSpin = 신문이 빙글 돌며 날아오는 시간(초), paperTurns = 도는 바퀴 수 (12/8 팀)   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
+export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78, paperSpin: 1.0, paperTurns: 1, copHandScale: 0.9, copHandRot: [0, Math.PI, 0] };   // paperSpin = 신문이 빙글 돌며 날아오는 시간(초), paperTurns = 도는 바퀴 수 (12/8 팀)   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const ease = t => 1 - Math.pow(1 - THREE.MathUtils.clamp(t, 0, 1), 3);
@@ -118,14 +118,12 @@ export class Arrest {
     fingers.position.set(0, -0.012, -0.08); fingers.rotation.x = 0.5;
     const cuffSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x4d5a3c, roughness: 0.85 }));
     cuffSleeve.rotation.x = Math.PI / 2; cuffSleeve.position.z = -0.2;   // 소매는 경찰 쪽(앞)으로
-    const copHand = this.hands?.R;
-    if (copHand) {                                  // 네모 대신 장갑 손 모델 (12/8 팀: "경찰 손이 네모"): 팔뚝은 경찰 쪽(-Z), 손가락은 내 손목 쪽
-      const h = makeHand(copHand);
-      h.rotation.y = Math.PI;
-      h.userData.pose?.(0.55);                      // 수갑을 반쯤 쥔 손
-      h.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color?.multiplyScalar(0.55); o.frustumCulled = false; } });   // 내 장갑보다 검게
-      cuffSleeve.position.z = -0.27;
-      this.glove.add(h, cuffSleeve);
+    if (this.copHand) {                             // 경찰 모델의 오른팔뚝·손 그대로 (12/8 팀: "모델에 있는 손이랑 같아야"). 팔뚝은 경찰 쪽(-Z), 손가락은 내 손목 쪽
+      const h = this.copHand.clone();
+      h.scale.setScalar(ARREST.copHandScale);
+      h.rotation.set(...ARREST.copHandRot);
+      h.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+      this.glove.add(h);
     } else this.glove.add(palm, fingers, cuffSleeve);
     fx.add(this.glove);
     this.fxLight = new THREE.PointLight(0xffe6c4, 0.9, 1.6, 1.5);   // 손전등 빛이 손을 비춘다
