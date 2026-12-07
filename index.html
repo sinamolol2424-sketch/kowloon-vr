@@ -13,9 +13,13 @@
   p { margin: 0; line-height: 1.7; }
   button { font: inherit; padding: 12px 22px; border: 1px solid #e9a94a; background: #2a1d0e; color: #ffd79a; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
+  /* 팀 Figma 「상태창」: 검은 판 · 흰 글자 · 할 일은 청록 (12/7) */
+  #where, #status, #hint { background: rgba(30,30,30,.88); border: 1px solid #4a4a4a; border-radius: 6px; padding: 8px 14px; color: #f2f2f2; font-weight: 600; }
   #where { position: fixed; left: 16px; top: 14px; }
   #status { position: fixed; right: 16px; top: 14px; text-align: right; white-space: pre-line; line-height: 1.6; }
+  #status::first-line { font-size: 1.05em; }
   #hint { width: max-content; max-width: 90vw; text-align: center; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); }
+  #hint:empty, #where:empty, #status:empty { display: none; }
   #dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ffd79a; opacity: .7; }
 </style>
 <script type="importmap">

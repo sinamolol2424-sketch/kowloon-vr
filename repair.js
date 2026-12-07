@@ -1,7 +1,7 @@
 // 이웃의 수리 의뢰: 물건 받기 → 수리 작업대에 놓기 → 나사 3개 조이기 → 돌려주기. 신뢰도가 60 이상이면 급습 때 도와준다
 import * as THREE from 'three';
 import { Customer } from './customer.js';
-import { makePanel, sound, playClip, won } from './ui.js';
+import { makePanel, sound, playClip, won, CARD } from './ui.js';
 
 /** 이웃의 집 (방 가운데, 웹 좌표) — 물건을 맡기면 여기로 돌아가 기다린다 */
 const HOMES = { junk: [-11.21, -8.64], food: [7.02, -7.92], clinic: [-13.68, 8.55], resident: [-7.38, 10.26], dealer: [0.27, 12.06], gamble: [8.37, 8.96] };
@@ -21,7 +21,7 @@ export class Repair {
     const ray = new THREE.Raycaster(new THREE.Vector3(BENCH.x, 23.6, BENCH.z), new THREE.Vector3(0, -1, 0), 0, 2.2);
     const hit = ray.intersectObject(this.solid, true).find(h => h.point.y < 22.9);
     this.benchAt = new THREE.Vector3(BENCH.x, hit && hit.point.y > 22 ? hit.point.y : 22.58, BENCH.z);
-    this.panel = makePanel(0.62, 0.22, 512);
+    this.panel = makePanel(0.62, 0.22, 900);
     this.panel.position.set(BENCH.x, this.benchAt.y + 0.95, BENCH.z + 0.15);
     this.panel.rotation.y = Math.PI;
     this.scene.add(this.panel);
@@ -219,7 +219,10 @@ export class Repair {
     if (v.state !== 'waiting') return;
     v.left -= dt;
     const name = v.itemName, fixed = this.item && !this.item.userData.broken;
-    v.panel.userData.set([{ text: !v.given ? `${name} 고쳐 주세요` : fixed ? '다 고쳤어요?' : `${name} 기다리는 중`, size: 44, bold: true }, { text: `${!v.given ? '물건을 잡아 받기 · ' : ''}${Math.max(0, Math.ceil(v.left))}초`, size: 32, color: v.left < 20 ? '#ff7b5c' : '#ffd79a' }], v.left < 20 ? '#ff7b5c' : '#7fb8ff');
+    const sec = Math.max(0, Math.ceil(v.left)), mmss = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    const sub = !v.given ? '의뢰인의 물건을 받아주세요.' : fixed ? '다 고쳤어요? 돌려주세요.' : '수리 작업대에서 고쳐 주세요.';
+    v.panel.userData.paint(['req', name, sub, sec], (c, W, H) => CARD.task(c, W, H, { tag: 'REQUEST / 수리 의뢰', time: mmss, title: `${name} 수리`, sub,   // 팀 Figma 「의뢰 요청」
+      k: v.left / (v.given ? REPAIR.time : REPAIR.wait), urgent: v.left < 20 }));
     v.panel.visible = true;
     this.panel.userData.set(this.screws.length ? [{ text: '나사 조이기', size: 46, bold: true }, { text: `${this.screws.length}개 남음`, size: 34 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: `${v.name}의 집에 갖다 주세요`, size: 32 }]
       : this.item ? [{ text: '여기에 내려놓기', size: 46, bold: true }, { text: name, size: 34 }] : [{ text: '수리 작업대', size: 46, bold: true }, { text: '의뢰인에게 물건을 받으세요', size: 32 }]);

@@ -29,7 +29,7 @@ export class Customer {
     this.phase = 0;
     this.time = Math.random() * 9;
     this.group.position.copy(path[0]);
-    this.panel = makePanel(0.62, 0.22, 512);
+    this.panel = makePanel(0.62, 0.22, 900);
     this.panel.position.y = 2.3;
     this.panel.visible = false;
     this.group.add(this.panel);

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GUNS } from './assembly.js';
 import { Customer } from './customer.js';
-import { makePanel, makeCallPanel, sound, won } from './ui.js';
+import { makePanel, makeCallPanel, sound, won, CARD, FIG } from './ui.js';
+const FIG_AMBER = FIG.amber;
 
 export const RULES = {
   firstCall: 12, gapMin: 30, gapMax: 45, ringTime: 20,
@@ -18,7 +19,7 @@ export class Game {
     this.codes = Object.keys(GUNS);
     this.buildPhone();
     this.vaultAt = V(this.map.vault.p);
-    this.vaultPanel = makePanel(0.55, 0.31, 640);
+    this.vaultPanel = makePanel(0.5, 0.62, 900);      // 팀 Figma 총기 보관함 창 (세로)
     this.vaultPanel.position.copy(this.vaultAt).y += 0.35;
     this.scene.add(this.vaultPanel);
     this.vaultFront = V(this.map.bench).sub(this.vaultAt).setY(0).normalize();
@@ -28,7 +29,7 @@ export class Game {
     const L = this.map.locker ?? { p: [-3.2, 21.6, -15.76], yaw: 0 };
     this.lockerAt = V(L.p);
     const front = new THREE.Vector3(Math.sin(THREE.MathUtils.degToRad(L.yaw)), 0, Math.cos(THREE.MathUtils.degToRad(L.yaw)));
-    this.upperPanel = makePanel(0.55, 0.31, 640);
+    this.upperPanel = makePanel(0.5, 0.62, 900);
     this.upperPanel.position.copy(this.lockerAt).addScaledVector(front, 0.45).y += 2.25;
     this.upperPanel.lookAt(this.upperPanel.position.clone().add(front));
     this.scene.add(this.upperPanel);
@@ -108,7 +109,7 @@ export class Game {
 
   addTrust(n) {
     this.trust = THREE.MathUtils.clamp(this.trust + n, 0, 100);
-    if (this.trust <= 0) this.end('조직 신뢰도가 바닥났다');
+    if (this.trust <= 0) this.end('조직의 신뢰를 잃었습니다.');
   }
   fail(text, trust = RULES.failTrust) {
     if (this.over) return;
@@ -116,7 +117,7 @@ export class Game {
     sound('bad');
     this.say(`${text} · 경고 ${this.warnings}/${RULES.maxWarnings}`, 'bad');
     this.addTrust(-trust);
-    if (this.warnings >= RULES.maxWarnings) this.end('세 번째 실패로 조직에게 버림받았다');
+    if (this.warnings >= RULES.maxWarnings) this.end('세 번의 실패로 조직의 신뢰를 잃었습니다.');
   }
   end(text, title = '게임 오버', win = false) {
     if (this.over) return;
@@ -167,13 +168,14 @@ export class Game {
     return code;
   }
   showVault() {
-    const lines = [{ text: '총기 보관함', size: 46, bold: true }];
-    const kinds = this.codes.filter(c => this.stock.includes(c));
-    if (!kinds.length) lines.push({ text: '비어 있음', size: 34, color: '#b8a98a' });
-    for (const c of kinds) lines.push({ text: `${c} ${GUNS[c].title} × ${this.stock.filter(s => s === c).length}`, size: 34 });
-    this.vaultPanel.userData.set(lines);
-    this.upperPanel.userData.set([{ ...lines[0], text: '총기 보관함 (위층)' }, ...lines.slice(1), { text: '지하 보관함과 같은 칸', size: 26, color: '#b8a98a' }]);
+    const items = this.codes.filter(c => this.stock.includes(c)).map(c => ({ code: c, title: GUNS[c].title, count: this.stock.filter(s => s === c).length, img: this.gunPics?.[c] }));
+    const sel = this.nextGun?.() ?? null;
+    const key = ['vault', items.map(i => [i.code, i.count, !!i.img]), sel];
+    this.vaultPanel.userData.paint([...key, 0], (c, W, H) => CARD.vault(c, W, H, { title: '총기 보관함', items, sel }));
+    this.upperPanel.userData.paint([...key, 1], (c, W, H) => CARD.vault(c, W, H, { title: '총기 보관함 (위층)', items, sel, note: '지하 보관함과 같은 칸' }));
   }
+  /** 총 그림 (main.js 가 총 모델을 찍어서 넣어 줌) */
+  setGunPics(pics) { this.gunPics = pics; this.showVault(); }
 
   // ---------- 손님 ----------
   send(code) {
@@ -222,6 +224,7 @@ export class Game {
       const eye = this.viewer();
       this.phonePanel.lookAt(eye.x, this.phonePanel.getWorldPosition(new THREE.Vector3()).y, eye.z);
       this.phonePanel.userData.setKey(this.isVR?.() ? '[GRIP]' : '[E]');
+      this.phonePanel.userData.setCall(c, RULES.ringTime);
       const bob = 1 + (c.beat > 0.8 ? 0.03 * Math.abs(Math.sin(this.pulse * 12)) : 0);     // 벨이 울릴 때 살짝 들썩
       this.phonePanel.scale.setScalar(bob);
       if (c.left <= 0) {
@@ -251,7 +254,9 @@ export class Game {
       if (e === 'arrived') { this.say(`손님이 카운터에서 기다린다 · 암호 '${c.code}'`); c.panel.visible = true; }
       if (c.state !== 'waiting') continue;
       c.left -= dt;
-      c.panel.userData.set([{ text: `"${c.code}"`, size: 62, bold: true }, { text: `${Math.max(0, Math.ceil(c.left))}초`, size: 38, color: c.left < 25 ? '#ff7b5c' : '#ffd79a' }], c.left < 25 ? '#ff7b5c' : '#e9a94a');
+      const sec = Math.max(0, Math.ceil(c.left)), mmss = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      c.panel.userData.paint(['mission', c.code, sec], (g, W, H) => CARD.task(g, W, H, { tag: 'MISSION / 판매 의뢰', time: mmss, title: `${c.code} · ${GUNS[c.code].title}`,
+        sub: '맞는 총을 건네주세요', k: c.left / (c.wait ?? RULES.customerWait ?? 120), color: FIG_AMBER, urgent: c.left < 25 }));
       if (c.left <= 0) { c.leave(); this.fail('손님이 기다리다 떠났다'); }
     }
   }

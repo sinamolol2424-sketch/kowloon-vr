@@ -1,6 +1,6 @@
 // 비밀 작업대 총 조립: 몸통을 먼저, 나머지는 순서 없이 흐린 자리에 가져가면 딸깍 붙는다.
 import * as THREE from 'three';
-import { makePanel, sound, clipOr } from './ui.js';
+import { makePanel, sound, clipOr, CARD } from './ui.js';
 
 export const GUNS = {
   '버번': { file: 'gun_bourbon', title: '소총', scale: 1.05 },
@@ -10,15 +10,15 @@ const TIME = 90, SNAP = 0.13;
 
 export class Bench {
   /** say(글자, 종류), onDone(code, 총 Group), onFail(code) */
-  constructor({ scene, loader, position, say, onDone, onFail }) {
-    Object.assign(this, { scene, loader, say, onDone, onFail });
+  constructor({ scene, loader, position, say, onDone, onFail, isVR }) {
+    Object.assign(this, { scene, loader, say, onDone, onFail, isVR });
     this.origin = new THREE.Vector3(...position);
     this.stage = new THREE.Group();
     this.stage.position.copy(this.origin);
     scene.add(this.stage);
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.16, depthWrite: false });
     this.hotMat = new THREE.MeshBasicMaterial({ color: 0x9dff8a, transparent: true, opacity: 0.45, depthWrite: false });
-    this.panel = makePanel(0.9, 0.36, 640);
+    this.panel = makePanel(0.9, 0.32, 1024);         // 팀 Figma 「총 조립」 판
     this.panel.position.set(0, 0.62, -0.55);
     this.panel.rotation.x = -0.12;
     this.stage.add(this.panel);
@@ -52,7 +52,7 @@ export class Bench {
   }
   get active() { return this.parts.length > 0; }
   near(p) { return Math.hypot(p.x - this.origin.x, p.z - this.origin.z) < 1.5 && Math.abs(p.y - this.origin.y) < 1.3; }
-  idle() { this.panel.userData.set([{ text: '총기 조립 작업대', size: 44, bold: true }, { text: '부품 가방을 여기에 내려놓으세요', size: 34 }]); }
+  idle() { this.panel.userData.set([{ text: '총기 조립 작업대', size: 54, bold: true }, { text: "'부품 가방'을 여기에 내려놓으세요", size: 40 }]); }
 
   async model(code) {
     const { file } = GUNS[code];
@@ -203,9 +203,9 @@ export class Bench {
     if (done === this.parts.length) { this.finish(); return; }
     this.left -= dt;
     if (this.left < 15 && !this.warned) { this.warned = true; this.say('시간이 얼마 남지 않았다!', 'bad'); }
-    const next = this.ready({ name: '' }) ? `${done} / ${this.parts.length} 맞춤` : '몸통을 먼저 놓으세요';
-    this.panel.userData.set([{ text: `${this.code} · ${GUNS[this.code].title}`, size: 44, bold: true }, { text: next, size: 34 },
-      { text: `남은 시간 ${Math.max(0, Math.ceil(this.left))}초`, size: 34, color: this.left < 15 ? '#ff7b5c' : '#ffd79a' }], this.left < 15 ? '#ff7b5c' : '#e9a94a');
+    const next = this.ready({ name: '' }) ? `부품 ${done} / ${this.parts.length} 맞춤` : '몸통을 먼저 놓아주세요';
+    this.panel.userData.paint(['asm', this.code, next, Math.ceil(this.left * 2), this.isVR?.()], (c, W, H) => CARD.assembly(c, W, H,
+      { title: `${this.code} · ${GUNS[this.code].title}`, next, left: this.left, total: TIME, key: this.isVR?.() === false ? '[클릭]' : '[GRIP]' }));
     if (this.left > 0) return;
     const code = this.code;
     this.clear();
@@ -227,7 +227,7 @@ export class Bench {
     for (const p of this.parts) gun.attach(p.body);
     this.parts = [];
     this.clear();
-    this.panel.userData.set([{ text: `${code} 완성!`, size: 52, bold: true, color: '#9dff8a' }, { text: '총을 집어 총기 보관함에 넣으세요', size: 32 }], '#9dff8a');
+    this.panel.userData.paint(['done', code], (c, W, H) => CARD.done(c, W, H, { title: `${code} 완성!`, sub: '완성된 총을 집어 총기 보관함에 넣어주세요' }));
     clipOr('assemble_done.m4a', 'good');           // 완성 — 노리쇠 당기는 철컥 두 번 (주은 「총 조립」 끝부분)
     this.onDone(code, gun);
   }

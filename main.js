@@ -5,7 +5,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, sound, loopClip, preloadSounds, won } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -166,7 +166,7 @@ async function load() {
     scene.add(g.scene);
       }).catch(e => console.error(e));
   bench = new Bench({
-    scene, loader, position: map.bench, say,
+    scene, loader, position: map.bench, say, isVR: () => renderer.xr.isPresenting,
     onDone: (code, gun) => { gun.userData = { kind: 'gun', code }; grabbables.push(gun); game.assembled(code); if (renderer.xr.isPresenting) drop(gun); },
     onFail: () => game.fail('조립 시간 초과 · 부품을 못 쓰게 됐다'),
   });
@@ -194,6 +194,7 @@ async function load() {
     repairTodo: () => { const v = repair?.visitor; return !v || v.state !== 'waiting' ? '' : !v.given ? `${v.name}의 ${v.itemName} 받기` : repair.item?.userData.broken ? `${v.itemName} 수리 · ${Math.ceil(v.left)}초` : `${v.name}에게 돌려주기 · ${Math.ceil(v.left)}초`; },
     bagCount: () => grabbables.filter(g => g.userData.kind === 'bag').length,
   });
+  gunPictures().then(p => game.setGunPics(p));
   police = new Police({
     scene, nav, shutter, game, say, feet, model: personLook((await loader.loadAsync('assets/police.glb')).scene),
     stairs: map.stairs.filter(s => groundAt(new THREE.Vector3(...s.to), 1.5) !== null),
@@ -206,7 +207,7 @@ async function load() {
   const people = {};
   await Promise.all(['junk', 'food', 'dealer', 'clinic', 'gamble', 'resident'].map(async id => { people[id] = personLook((await loader.loadAsync(`assets/npc_${id}.glb`)).scene); }));
   street = new Street({
-    scene, nav, game, police, shutter, say, feet, models: people, triadModel: person,
+    scene, nav, game, police, shutter, say, feet, models: people, triadModel: person, isVR: () => renderer.xr.isPresenting,
     eye: () => camera.getWorldPosition(new THREE.Vector3()),
     handsBusy: carrying,
     buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); },
@@ -351,9 +352,9 @@ toast.material.depthTest = false;
 toast.renderOrder = 998;
 toast.visible = false;
 camera.add(toast);
-let toastLeft = 0, toastText = '';
+let toastLeft = 0, toastText = '', toastKind = 'normal';
 function say(text, kind = 'normal') {
-  toastText = text;
+  toastText = text; toastKind = kind;
   toastLeft = 3.2;
   toast.userData.set([{ text, size: 44 }], { bad: '#ff7b5c', good: '#9dff8a', normal: '#e9a94a' }[kind]);
 }
@@ -845,6 +846,43 @@ camera.add(raidPanel);
 const escapePanel = makeEscapePanel(0.95);       // 탈출 창 (팀 Figma), 도주에 성공하면 결과판 위에 계속
 escapePanel.position.set(0, 0.17, -1.2);
 camera.add(escapePanel);
+const gameOverPanel = makeGameOverPanel(0.95);    // 게임 오버 창 (팀 Figma, 조직에게 버림받았을 때)
+gameOverPanel.position.set(0, 0.02, -1.2);
+camera.add(gameOverPanel);
+/** 총기 보관함 창에 넣을 총 그림: 총 모델을 옆에서 찍는다 (한 번, VR 들어가기 전) */
+async function gunPictures() {
+  const pics = {}, W = 512, H = 200;
+  const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x404040, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(1, 2, 3); sc.add(sun);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
+  for (const code of Object.keys(GUNS)) {
+    try {
+      const gun = await bench.whole(code);
+      const box = new THREE.Box3().setFromObject(gun), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const long = size.x >= size.z;                         // 총열이 놓인 축을 옆에서
+      const half = Math.max((long ? size.x : size.z) / 2 / (W / H), size.y / 2) * 1.08;
+      cam.left = -half * W / H; cam.right = half * W / H; cam.top = half; cam.bottom = -half; cam.updateProjectionMatrix();
+      cam.position.copy(mid).add(long ? new THREE.Vector3(0, 0, 10) : new THREE.Vector3(10, 0, 0)); cam.lookAt(mid);
+      sc.add(gun);
+      const was = renderer.getRenderTarget(), xr = renderer.xr.enabled, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+      renderer.xr.enabled = false;
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
+      const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+      renderer.setRenderTarget(was); renderer.setClearColor(cc, ca); renderer.xr.enabled = xr;
+      sc.remove(gun);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const img = cv.getContext('2d').createImageData(W, H);
+      for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);   // 위아래 뒤집기
+      cv.getContext('2d').putImageData(img, 0, 0);
+      pics[code] = cv;
+    } catch { /* 공개판에 없는 총(셰리·압생트)은 그림 없이 */ }
+  }
+  rt.dispose();
+  return pics;
+}
 const repairedPanel = makeRepairedPanel(0.55);    // 수리 완료 창 (팀 Figma), 4초
 repairedPanel.position.set(0, 0.12, -1.2);
 camera.add(repairedPanel);
@@ -856,9 +894,12 @@ overPanel.renderOrder = 997;
 camera.add(overPanel);
 function drawStatus() {
   const money = won(game.money);
-  wrist.userData.set([{ text: money, size: 60, bold: true, color: '#ffd79a' }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 34, color: '#9dff8a' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 24, color: '#8f8169' }]);
-  $('status').textContent = `${money}${guns?.owned ? `  ·  권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}\n${game.todo()}`;
-  overPanel.visible = !!game.over && !arrest?.paper;
+  wrist.userData.set([{ text: money, size: 62, bold: true }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 36, color: '#28f1f1' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 24, color: '#8f8169' }]);
+  { const st = $('status'); st.textContent = `${money}${guns?.owned ? `  ·  권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}`; const td = document.createElement('div'); td.style.color = '#28f1f1'; td.textContent = game.todo(); if (td.textContent) st.append(td); }
+  const lost = game.over?.title === '게임 오버';
+  if (lost) gameOverPanel.userData.show({ text: game.over.text, money, sold: game.sold, key: renderer.xr.isPresenting ? 'TRIGGER' : '[R]' });
+  else if (gameOverPanel.visible) gameOverPanel.userData.hide();
+  overPanel.visible = !!game.over && !arrest?.paper && !lost;
   overPanel.position.y = game.over?.title === '탈출 성공' ? -0.3 : 0;   // 탈출이면 위에 탈출 창, 아래 작은 결과판
   if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 40, color: '#28f1f1' }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], '#28f1f1', 'rgba(2,40,41,.9)');
   else if (game.over) overPanel.userData.set([{ text: game.over.title, size: 80, bold: true, color: game.over.win ? '#9dff8a' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 38, color: '#ffd79a' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34 }], game.over.win ? '#9dff8a' : '#ff7b5c');
@@ -1063,7 +1104,7 @@ renderer.setAnimationLoop(() => {
   }
   tickSounds(dt);
   tickDoors(dt);
-  for (const bp of [raidPanel, escapePanel]) {           // PC 는 화면 폭의 70%, VR 도 비슷하게 1.65 m 폭(퀘스트 2 시야 약 90도의 70%, 12/6 팀: VR 이 작음)
+  for (const bp of [raidPanel, escapePanel, gameOverPanel]) {           // PC 는 화면 폭의 70%, VR 도 비슷하게 1.65 m 폭(퀘스트 2 시야 약 90도의 70%, 12/6 팀: VR 이 작음)
     if (!bp.visible) continue;
     const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * 1.2 * 2;
     bp.userData.fit = renderer.xr.isPresenting ? 1.65 / 0.95 : Math.min(2, hw * 0.7 / 0.95);
@@ -1115,7 +1156,10 @@ renderer.setAnimationLoop(() => {
         const v = new THREE.Vector3(x, 0, z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiplyScalar((crouchK > 0.5 ? 1.2 : keys.has('ShiftLeft') ? 4 : 2.4) * dt);
         tryMove(v.x, v.z);
       }
-      $('hint').textContent = toastLeft > 0 ? toastText : hintText();
+      { const h = $('hint'), t = toastLeft > 0 ? toastText : hintText(), kind = toastLeft > 0 ? toastKind : 'normal';   // 팀 Figma: 좋은 일은 청록, 나쁜 일은 빨강 테두리
+        if (h.textContent !== t) h.textContent = t;
+        const glow = { good: '#28f1f1', bad: '#ff3b30' }[kind];
+        h.style.borderColor = glow ?? ''; h.style.boxShadow = glow ? `0 0 14px ${glow}` : ''; h.style.color = glow ?? ''; }
     }
     tickPortals();
     $('where').textContent = placeName(rig.position);

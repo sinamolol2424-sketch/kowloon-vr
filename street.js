@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { F7 } from './nav.js';
 import { Customer } from './customer.js';
-import { makePanel, sound, won } from './ui.js';
+import { makePanel, sound, won, CARD } from './ui.js';
 import * as D from './dialogue.js';
 
 export const STREET = { people: 3, cooldown: 8, answer: 10, bribe: 10000, fightWin: 0.5, fightSuspicion: 15, fightLoss: 15000, demand: 60000, demandTime: 30, demandPay: 8, demandRefuse: 15, lowTrust: 25,
@@ -24,7 +24,7 @@ export class Street {
     Object.assign(this, env);
     this.people = [];
     this.buttons = [0, 1, 2].map(() => {
-      const b = makePanel(0.62, 0.13, 512);
+      const b = makePanel(0.62, 0.14, 900);
       b.visible = false;
       this.scene.add(b);
       return b;
@@ -494,7 +494,9 @@ export class Street {
       if (s.left <= 0 || s.who.state === 'gone') { if (!this.open) this.restorePanel(); }
       else {
         s.who.panel.visible = true;
-        s.who.panel.userData.set([{ text: s.text, size: 44, bold: true, color: '#ffb0a0' }, ...(this.open ? [{ text: `${Math.ceil(this.open.left)}초`, size: 30 }] : [])], '#ff7b5c');
+        const sec = this.open ? Math.ceil(this.open.left) : 0;   // 팀 Figma 「대화 및 선택지」
+        s.who.panel.userData.paint(['talk', s.text, sec, !!this.open], (c, W, H) => CARD.talk(c, W, H,
+          { label: this.open ? '위험 상황' : (s.who.name ?? '대화'), text: s.text, key: this.open ? (this.isVR?.() === false ? '[1·2·3]' : '[GRIP]') : '', sub: this.open ? `${sec}초` : '' }));
         s.who.panel.lookAt(eye.x, s.who.panel.getWorldPosition(new THREE.Vector3()).y, eye.z);
       }
     }
@@ -516,7 +518,7 @@ export class Street {
       b.position.set(p.x, eye.y - 0.12 - i * 0.16 * size, p.z).addScaledVector(to, Math.min(0.4, d * 0.3));
       b.lookAt(eye.x, b.position.y, eye.z);
       const on = this.hover === i;
-      b.userData.set([{ text: `${i + 1}. ${o.choices[i][0]}`, size: 50, bold: on, color: on ? '#1b1208' : '#ffe6bf' }], on ? '#ffd79a' : '#e9a94a', on ? '#e9a94a' : undefined);
+      b.userData.paint(['choice', i, o.choices[i][0], on], (c, W, H) => CARD.choice(c, W, H, { n: i + 1, text: o.choices[i][0], on }));   // 팀 Figma 「부딪히면 뜨는 창」
     });
   }
 }
