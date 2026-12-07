@@ -5,7 +5,7 @@ import { Nav, F7 } from './nav.js';
 import { makePanel, sound, won } from './ui.js';
 
 export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 200000, bribeTime: 10 };
-const NAMES = ['평시', '감시', '순찰', '급습'];
+const NAMES = ['평소', '감시', '순찰', '급습'];
 const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const WEST = V(-12.5, -4.0), EAST = V(8, -4.0), FRONT = V(-2.76, -4.13), PANE = V(-0.95, -4.0), PEEK = V(-3.65, -4.2), DESK = V(0.5, -8.4), INSIDE = V(-2.25, -7.05), WORK = V(-3.0, -9.3);
 const ROUTES = {

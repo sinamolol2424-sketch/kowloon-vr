@@ -209,7 +209,7 @@ async function load() {
     isBusy: () => rig.position.y < 20 || !!bench.code,
     heldGuns: () => grabbables.filter(g => g.userData.kind === 'gun').map(g => g.userData.code),
     assembling: () => bench.active ? `조립 ${bench.parts.filter(x => x.placed).length}/${bench.parts.length} · 남은 시간 ${Math.ceil(bench.left)}초` : '',
-    repairTodo: () => { const v = repair?.visitor; return !v || v.state !== 'waiting' ? '' : !v.given ? `${v.name}의 ${v.itemName} 받기` : repair.item?.userData.broken ? `${v.itemName} 수리 · ${Math.ceil(v.left)}초` : `${v.name}에게 돌려주기 · ${Math.ceil(v.left)}초`; },
+    repairTodo: () => { const v = repair?.visitor, sec = v && isFinite(v.left) ? ` · ${Math.ceil(v.left)}초` : ''; return !v || v.state !== 'waiting' ? '' : !v.given ? `${v.name}의 ${v.itemName} 받기` : repair.item?.userData.broken ? `${v.itemName} 수리${sec}` : `${v.name}에게 돌려주기${sec}`; },
     bagCount: () => grabbables.filter(g => g.userData.kind === 'bag').length,
   });
   gunPictures().then(p => game.setGunPics(p));
