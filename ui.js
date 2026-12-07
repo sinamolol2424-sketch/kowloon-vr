@@ -510,3 +510,9 @@ export function sound(kind) {
     }
   } catch { /* 소리를 못 내도 게임은 된다 */ }
 }
+
+/** 받침에 맞는 조사: josa('고물상 주인', '이', '가') → '고물상 주인이', josa('선풍기', '을', '를') → '선풍기를' */
+export function josa(w, a, b) {
+  const c = String(w).charCodeAt(String(w).length - 1) - 0xac00;
+  return w + (c >= 0 && c < 11172 && c % 28 !== 0 ? a : b);
+}

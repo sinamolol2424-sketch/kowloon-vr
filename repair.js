@@ -1,7 +1,7 @@
 // 이웃의 수리 의뢰: 물건 받기 → 수리 작업대에 놓기 → 나사 3개 조이기 → 돌려주기. 신뢰도가 60 이상이면 급습 때 도와준다
 import * as THREE from 'three';
 import { Customer } from './customer.js';
-import { makePanel, sound, playClip, won, CARD } from './ui.js';
+import { makePanel, sound, playClip, won, CARD, josa } from './ui.js';
 import { TUTORIAL } from './dialogue.js';
 
 /** 이웃의 집 (방 가운데, 웹 좌표) — 물건을 맡기면 여기로 돌아가 기다린다 */
@@ -104,7 +104,7 @@ export class Repair {
     v.carry = item;
     v.carrying = true;
     this.visitor = v;
-    this.say(`${NAMES[id]}이(가) 고장 난 ${name}을(를) 들고 온다`);
+    this.say(`${josa(NAMES[id], '이', '가')} 고장 난 ${josa(name, '을', '를')} 들고 온다`);
   }
 
   /** 의뢰인에게서 물건을 받는다 */
@@ -118,8 +118,8 @@ export class Repair {
     v.carry = null;
     this.scene.attach(this.item);
     this.grabbables.push(this.item);
-    if (v.tutorial) { this.say(`${this.item.userData.name}을(를) 받았다 · 수리 작업대로`, 'good'); this.speak(v, TUTORIAL.take, () => this.goHome(v)); return this.item; }
-    this.say(`${this.item.userData.name}을(를) 받았다 · ${REPAIR.time}초 안에 고쳐서 ${v.name}의 집으로 갖다 주세요`);
+    if (v.tutorial) { this.say(`${josa(this.item.userData.name, '을', '를')} 받았다 · 수리 작업대로`, 'good'); this.speak(v, TUTORIAL.take, () => this.goHome(v)); return this.item; }
+    this.say(`${josa(this.item.userData.name, '을', '를')} 받았다 · ${REPAIR.time}초 안에 고쳐서 ${v.name}의 집으로 갖다 주세요`);
     this.goHome(v);
     return this.item;
   }
@@ -245,7 +245,7 @@ export class Repair {
     if (v.state === 'coming' && !v.given && this.shutter.isDown && v.group.position.z > -5.6) { this.say('셔터가 닫혀 의뢰인이 돌아갔다'); this.leave(); }
     const e = v.tick(dt, this.eye());
     if (e === 'gone') { this.visitor = null; return; }
-    if (e === 'arrived') { v.panel.visible = true; if (v.goingHome) { v.atHome = true; v.goingHome = false; this.say(`${v.name}이(가) 집에서 기다린다 · 고치면 갖다 주세요`); } }
+    if (e === 'arrived') { v.panel.visible = true; if (v.goingHome) { v.atHome = true; v.goingHome = false; this.say(`${josa(v.name, '이', '가')} 집에서 기다린다 · 고치면 갖다 주세요`); } }
     if (v.state !== 'waiting') return;
     if (v.tutorial && !v.greeted && !v.given) { v.greeted = true; this.speak(v, TUTORIAL.arrive); }
     if (v.thanked) return;

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Customer } from './customer.js';
 import { F7 } from './nav.js';
-import { CARD, sound } from './ui.js';
+import { CARD, sound, josa } from './ui.js';
 import { NAMES } from './repair.js';
 import { RAID_HELP } from './dialogue.js';
 
@@ -32,7 +32,7 @@ export class RaidHelp {
       p.exitName = exit?.name;
       this.list.push(p);
     }
-    this.say(`${friends.map(id => NAMES[id]).join('·')}이(가) 복도로 나왔다 · 경찰을 막아 준다`, 'good');
+    this.say(`${josa(friends.map(id => NAMES[id]).join('·'), '이', '가')} 복도로 나왔다 · 경찰을 막아 준다`, 'good');
   }
   stop() { for (const p of this.list) p.remove(); this.list = []; this.on = false; }
 
@@ -74,7 +74,7 @@ export class RaidHelp {
           }
           this.speak(p, RAID_HELP.block[p.id], HELP.hold);
           sound('bump');
-          this.say(`${p.name}이(가) 경찰을 막아섰다 · ${HELP.hold}초`, 'good');
+          this.say(`${josa(p.name, '이', '가')} 경찰을 막아섰다 · ${HELP.hold}초`, 'good');
         }
       }
       if (p.holdLeft > 0) {                          // 붙잡는 동안 서로 마주 보고 밀고 당긴다
