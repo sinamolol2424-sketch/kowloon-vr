@@ -11,7 +11,7 @@ const SEAL = '"Noto Serif TC", "Songti TC", serif';             // 도장 한자
 
 /** UI 규칙 (팀 Figma 「UI 디자인 수정용」, 12/7): 네모 검은 판 + 청록 꺾쇠, 비밀·위험은 도장 빨강, 강조는 청록 하나.
  *  제목 한글 Black Han Sans · 영어/숫자 Black Ops One · 읽는 글 Pretendard SemiBold */
-export const FIG = { bg: 'rgba(12,11,10,.92)', line: 'rgba(233,226,211,.18)', text: '#f1ebdf', dim: '#a59f94', cyan: '#28f1f1', red: '#c8281e', redBg: 'rgba(120,20,14,.92)',
+export const FIG = { bg: 'rgba(12,11,10,.92)', line: 'rgba(233,226,211,.18)', text: '#f1ebdf', dim: '#a59f94', cyan: '#28f1f1', red: '#ff0d00', redBg: 'rgba(110,8,0,.92)',
   amber: '#28f1f1', green: '#28f1f1', track: 'rgba(233,226,211,.15)', paper: '#f3e6cf' };
 // 예전 색 이름(호박색 판) → 지금 색
 const RECOLOR = { '#9dff8a': FIG.cyan, '#28f1f1': FIG.cyan, '#ff7b5c': FIG.red, '#ffb0a0': FIG.red, '#ffd79a': FIG.text, '#ffe6bf': FIG.text, '#ffb84d': FIG.cyan,
@@ -341,8 +341,8 @@ function bannerCard(c, W, H, k, { glow, seal, en, ko, line, enColor }) {
 export function makeRaidPanel(width) {
   const mesh = makeBanner(width, (c, W, H, k) => {
     bannerCard(c, W, H, k, { glow: FIG.red, seal: '急襲', en: 'DANGER · POLICE RAID', ko: '경찰 급습', line: RAID.line.replace('도주 루트', "'도주 루트'") });
-    hazard(c, 14 * k, 14 * k, W - 28 * k, H * 0.06, 'rgba(200,40,30,.55)');
-    hazard(c, 14 * k, H - 14 * k - H * 0.06, W - 28 * k, H * 0.06, 'rgba(200,40,30,.55)');
+    hazard(c, 14 * k, 14 * k, W - 28 * k, H * 0.06, 'rgba(255,13,0,.55)');
+    hazard(c, 14 * k, H - 14 * k - H * 0.06, W - 28 * k, H * 0.06, 'rgba(255,13,0,.55)');
     const cx = W - H * 0.42, cy = H / 2, r = H * 0.26;   // 경고 삼각형 (각진)
     c.save(); c.shadowColor = FIG.red; c.shadowBlur = 24 * k;
     c.strokeStyle = FIG.red; c.lineWidth = 10 * k; c.lineJoin = 'miter';
@@ -390,7 +390,7 @@ export function makeGameOverPanel(width) {
   const mesh = makeBanner(width, (c, W, H, k) => {
     const m = 14 * k;
     figBox(c, m, m, W - m * 2, H - m * 2, { fill: 'rgba(10,9,8,.95)', glow: FIG.red, lw: 5 * k });
-    hazard(c, m, m, W - m * 2, H * 0.05, 'rgba(200,40,30,.5)');
+    hazard(c, m, m, W - m * 2, H * 0.05, 'rgba(255,13,0,.5)');
     const s = H * 0.56, sx = H * 0.19;
     stampBlock(c, sx, (H - s) / 2, s, '終', '局');
     const x = sx + s + H * 0.13, max = W - x - H * 0.2;
