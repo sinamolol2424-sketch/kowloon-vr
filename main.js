@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Intro, PlaceCard } from './intro.js';
+import { Posters } from './posters.js';
 import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
@@ -351,7 +352,7 @@ function restart() {
   game.reset(keepRun);
   police.reset();
   help?.stop();
-  placeCard.hide(); lastPlace = '';
+  placeCard.hide(); posters.hide(); lastPlace = '';
   street.reset();
   repair.reset(keepRun);
   fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); });
@@ -882,6 +883,7 @@ function attachWrist(hand) {
 }
 const intro = new Intro(camera);                  // 오프닝 (1984 九龍城寨 소개, 12/8)
 const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 이름표
+const posters = new Posters(scene, camera);       // 골목 벽보 (가까이서 보면 뜻)
 let started = false, lastPlace = '';
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
@@ -1170,6 +1172,7 @@ renderer.setAnimationLoop(() => {
     intro.fit = vr ? 1 : Math.min(1.1, hw * 0.92 / 1.6);
     placeCard.fit = vr ? 1.25 : Math.min(1.4, hw * 0.34 / 0.62);
     intro.tick(dt); placeCard.tick(dt);
+    posters.fit = placeCard.fit * 1.05; posters.tick(dt, camera.getWorldPosition(new THREE.Vector3()), !started || intro.active || !!game?.over || !!arrest?.active);
     document.body.classList.toggle('intro', intro.active);        // 오프닝 동안 PC 화면 글자 숨김
     if (game?.over || arrest?.active || police?.raid) placeCard.hide();
   }
@@ -1230,5 +1233,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
+window.dev = { rig, camera, goTo, get posters() { return posters; }, get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };
