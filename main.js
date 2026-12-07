@@ -126,7 +126,13 @@ async function load() {
   floor = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   floor.updateMatrixWorld();
 
-  const progress = e => { const k = e.total ? Math.round(e.loaded / e.total * 100) : 0; $('load').textContent = `건물 불러오는 중 · ${k}%`; $('loadbar').style.width = `${k * 0.95}%`; };
+  let lastStep = performance.now();
+  const stage = (text, pct) => { $('load').textContent = text; $('loadbar').style.width = `${pct}%`; lastStep = performance.now(); };
+  const slow = setInterval(() => {          // 30초 넘게 아무 진척이 없으면 안내
+    if ($('play').disabled === false) return clearInterval(slow);
+    if (performance.now() - lastStep > 30000 && !$('load').textContent.includes('새로고침')) $('load').textContent += ' · 오래 걸리면 새로고침(Ctrl+Shift+R)';
+  }, 5000);
+  const progress = e => { const k = e.total ? Math.round(e.loaded / e.total * 100) : 0; stage(`건물 불러오는 중 · ${k}%`, k * 0.95); };
   // GitHub 웹 업로드는 한 파일 25MB 까지라 건물을 shop.glb.part1·part2 로 나눠 올린다. 조각이 있으면 이어 붙여 읽고, 없으면 shop.glb 하나
   async function loadShop() {
     const parts = [];
@@ -143,9 +149,15 @@ async function load() {
       for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); loaded += value.length; progress({ loaded: Math.min(loaded, total * 0.99), total }); }   // 압축 전송이면 total 이 작게 와서 100% 를 넘으므로 99% 에서 멈춤
     }
     const buf = await new Blob(chunks).arrayBuffer();
+    stage('건물 짓는 중', 96);
     return loader.parseAsync(buf, 'assets/');
   }
   const shop = HQ ? await loader.loadAsync('assets/shop_hq.glb', progress).catch(loadShop) : await loadShop();
+  // 건물 다음에 받는 사람·총·손 모델 20여 개: 99% 에서 멈춘 것처럼 보이지 않게 몇 개째인지 보여 준다
+  let got = 0;
+  const loadOne = loader.loadAsync.bind(loader);
+  loader.loadAsync = (...a) => loadOne(...a).finally(() => { got++; if ($('play').disabled) stage(`사람·물건 불러오는 중 · ${got}개`, 96 + 4 * (1 - Math.exp(-got / 8))); });
+  stage('사람·물건 불러오는 중', 96);
   shop.scene.traverse(o => { if (o.isMesh) { o.userData.baseName = o.material.name; o.material = bakedMaterial(o.material, o); o.matrixAutoUpdate = false; o.updateMatrix(); } });
   // 문짝 (door_번호_재질): 원점이 경첩. 사람이 다가가면 저절로 열린다
   shop.scene.traverse(o => {
@@ -263,6 +275,7 @@ async function load() {
   rig.position.fromArray(map.spawn);
   settle();
   yaw = Math.PI / 2;
+  loader.loadAsync = loadOne;              // 게임 중에 받는 것은 셈하지 않음
   $('load').textContent = '준비됐어요'; $('loadbar').style.width = '100%';
   $('play').disabled = false;
 }
