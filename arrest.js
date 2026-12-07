@@ -118,7 +118,15 @@ export class Arrest {
     fingers.position.set(0, -0.012, -0.08); fingers.rotation.x = 0.5;
     const cuffSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x4d5a3c, roughness: 0.85 }));
     cuffSleeve.rotation.x = Math.PI / 2; cuffSleeve.position.z = -0.2;   // 소매는 경찰 쪽(앞)으로
-    this.glove.add(palm, fingers, cuffSleeve);
+    const copHand = this.hands?.R;
+    if (copHand) {                                  // 네모 대신 장갑 손 모델 (12/8 팀: "경찰 손이 네모"): 팔뚝은 경찰 쪽(-Z), 손가락은 내 손목 쪽
+      const h = makeHand(copHand);
+      h.rotation.y = Math.PI;
+      h.userData.pose?.(0.55);                      // 수갑을 반쯤 쥔 손
+      h.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color?.multiplyScalar(0.55); o.frustumCulled = false; } });   // 내 장갑보다 검게
+      cuffSleeve.position.z = -0.27;
+      this.glove.add(h, cuffSleeve);
+    } else this.glove.add(palm, fingers, cuffSleeve);
     fx.add(this.glove);
     this.fxLight = new THREE.PointLight(0xffe6c4, 0.9, 1.6, 1.5);   // 손전등 빛이 손을 비춘다
     this.fxLight.position.set(0.2, 0.15, -0.3);
