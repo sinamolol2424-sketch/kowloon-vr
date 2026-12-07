@@ -27,7 +27,7 @@ export function figFonts() {
     new FontFace('Black Han Sans', 'url(https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/blackhansans/BlackHanSans-Regular.ttf)'),
     new FontFace('Black Ops One', 'url(https://cdn.jsdelivr.net/fontsource/fonts/black-ops-one@latest/latin-400-normal.woff2)'),
   ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null))
-    .concat(document.fonts.load(`900 40px ${SEAL}`, '秘密委託九龍修理電器').catch(() => null)));   // 한자는 index.html 의 구글 글꼴(필요한 글자만)
+    .concat(document.fonts.load(`900 40px ${SEAL}`, '秘密委託九龍修理電器急襲脫出終局').catch(() => null)));   // 한자는 index.html 의 구글 글꼴(필요한 글자만)
   return panelFont;
 }
 /** 글꼴 이름: bold = 제목(Black Han Sans), en = 영어 꾸밈 */
@@ -296,11 +296,13 @@ function makeBanner(width, paint, fw = RAID.w, fh = RAID.h) {
   ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null)));
   draw();
   bannerFonts.then(draw);
+  figFonts().then(draw);
   let left = 0, t = 0;
   mesh.userData.fit = 1;                            // PC 는 화면 폭에 맞춰 main.js 가 바꾼다
   mesh.userData.show = (sec = RAID.show) => { left = sec; t = 0; mesh.visible = true; };   // Infinity = 닫을 때까지
   mesh.userData.hide = () => { left = 0; mesh.visible = false; };
   mesh.userData.redraw = draw;
+  mesh.userData.painter = { fn: paint, w: fw, h: fh };   // Figma 로 옮길 때 같은 그림을 SVG 로 다시 그리는 데 씀
   mesh.userData.tick = dt => {                       // 처음엔 살짝 크게 튀어나왔다가, 끝날 때 흐려진다
     if (left <= 0) return;
     left -= dt; t += dt;
@@ -311,101 +313,97 @@ function makeBanner(width, paint, fw = RAID.w, fh = RAID.h) {
   return mesh;
 }
 
-/** 급습 창: 빨간 사선 띠 + 경고 삼각형 둘 + [급습] / DANGER / 안내 */
+/** 띠 창 공통 (12/8 새 UI 규칙): 검은 네모 판 + 모서리 꺾쇠(빛) + 왼쪽 빨간 도장(한자 두 글자) + 영어 머리말 · 한글 제목 · 안내 한 줄 */
+function stampBlock(c, x, y, s, a, b) {
+  c.fillStyle = FIG.red; c.fillRect(x, y, s, s);
+  c.strokeStyle = FIG.paper; c.lineWidth = s * 0.025; c.strokeRect(x + s * 0.07, y + s * 0.07, s * 0.86, s * 0.86);
+  figText(c, a, x + s / 2, y + s * 0.32, s * 0.36, { face: 'seal', color: FIG.paper });
+  figText(c, b, x + s / 2, y + s * 0.7, s * 0.36, { face: 'seal', color: FIG.paper });
+}
+function hazard(c, x, y, w, h, color) {             // 사선 경고 띠
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.fillStyle = color;
+  for (let px = x - h; px < x + w + h; px += h * 2.2) { c.beginPath(); c.moveTo(px, y + h); c.lineTo(px + h * 1.1, y + h); c.lineTo(px + h * 2.1, y); c.lineTo(px + h, y); c.closePath(); c.fill(); }
+  c.restore();
+}
+function bannerCard(c, W, H, k, { glow, seal, en, ko, line, enColor }) {
+  const m = 14 * k;
+  figBox(c, m, m, W - m * 2, H - m * 2, { fill: 'rgba(10,9,8,.94)', glow, lw: 5 * k });
+  const s = H * 0.62, sx = H * 0.19;
+  stampBlock(c, sx, (H - s) / 2, s, seal[0], seal[1]);
+  const x = sx + s + H * 0.13, max = W - x - H * 0.75;
+  figText(c, en, x, H * 0.25, H * 0.11, { face: 'en', align: 'left', color: enColor ?? glow, spacing: 0.3, max });
+  figText(c, ko, x, H * 0.5, H * 0.27, { bold: true, align: 'left', max });
+  figText(c, line, x, H * 0.77, H * 0.12, { align: 'left', color: FIG.dim, max });
+}
+
+/** 급습 창: 빨간 꺾쇠·위아래 사선 띠 + 急襲 도장 + POLICE RAID / 경찰 급습 / 안내 + 경고 삼각형 */
 export function makeRaidPanel(width) {
-  const tri = (c, k, cx, cy, s) => {                 // 둥근 모서리 경고 삼각형 + 빛 번짐 + 느낌표
-    c.save();
-    c.shadowColor = 'rgba(255,40,30,.9)'; c.shadowBlur = 40 * k;
-    c.fillStyle = '#ef3b2d'; c.strokeStyle = '#ef3b2d'; c.lineJoin = 'round'; c.lineWidth = s * 0.16;
-    c.beginPath(); c.moveTo(cx, cy - s * 0.5); c.lineTo(cx + s * 0.56, cy + s * 0.45); c.lineTo(cx - s * 0.56, cy + s * 0.45); c.closePath();
-    c.fill(); c.stroke();
-    c.shadowBlur = 0; c.fillStyle = '#7a0b06';
-    c.beginPath(); c.roundRect(cx - s * 0.055, cy - s * 0.2, s * 0.11, s * 0.36, s * 0.05); c.fill();
-    c.beginPath(); c.arc(cx, cy + s * 0.29, s * 0.065, 0, Math.PI * 2); c.fill();
+  const mesh = makeBanner(width, (c, W, H, k) => {
+    bannerCard(c, W, H, k, { glow: FIG.red, seal: '急襲', en: 'DANGER · POLICE RAID', ko: '경찰 급습', line: RAID.line.replace('도주 루트', "'도주 루트'") });
+    hazard(c, 14 * k, 14 * k, W - 28 * k, H * 0.06, 'rgba(200,40,30,.55)');
+    hazard(c, 14 * k, H - 14 * k - H * 0.06, W - 28 * k, H * 0.06, 'rgba(200,40,30,.55)');
+    const cx = W - H * 0.42, cy = H / 2, r = H * 0.26;   // 경고 삼각형 (각진)
+    c.save(); c.shadowColor = FIG.red; c.shadowBlur = 24 * k;
+    c.strokeStyle = FIG.red; c.lineWidth = 10 * k; c.lineJoin = 'miter';
+    c.beginPath(); c.moveTo(cx, cy - r); c.lineTo(cx + r * 1.1, cy + r * 0.85); c.lineTo(cx - r * 1.1, cy + r * 0.85); c.closePath(); c.stroke();
     c.restore();
-  };
-  const mesh = makeBanner(width, (c, W, H, k, words) => {
-    c.fillStyle = RAID.gap; c.fillRect(0, 0, W, H);
-    c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();          // 45도 사선 띠
-    c.fillStyle = RAID.stripe;
-    const band = 130 * k;
-    for (let x = -H; x < W + H; x += band * 2) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + band, H); c.lineTo(x + band + H, 0); c.lineTo(x + H, 0); c.closePath(); c.fill(); }
-    c.restore();
-    tri(c, k, 300 * k, H / 2, 250 * k);
-    tri(c, k, W - 300 * k, H / 2, 250 * k);
-    words(RAID.title, RAID.big, RAID.line, RAID.soft, RAID.red);
+    figText(c, '!', cx, cy + r * 0.22, r * 1.05, { face: 'en', color: FIG.red });
   });
   mesh.userData.pulse = true;
   return mesh;
 }
 
-/** 탈출 창: 짙은 청록 판 + 달리는 사람(비상구 그림) 둘 + [도주 성공] / success / 경찰을 따돌렸습니다 */
+/** 탈출 창: 청록 꺾쇠 + 脫出 도장 + ESCAPED / 도주 성공 / 경찰을 따돌렸습니다 + 달리는 사람 */
 export function makeEscapePanel(width) {
-  const runner = (c, k, cx, cy, s) => {              // 비상구 그림처럼 오른쪽으로 달리는 사람 (Figma 의 도형을 본떠 그림)
+  const runner = (c, k, cx, cy, s) => {              // 비상구 그림처럼 오른쪽으로 달리는 사람
     c.save();
     c.translate(cx, cy); c.scale(s / 100, s / 100);
-    c.strokeStyle = c.fillStyle = ESCAPE.color; c.lineCap = 'round'; c.lineJoin = 'round';
-    c.beginPath(); c.arc(14, -40, 11, 0, Math.PI * 2); c.fill();                 // 머리
-    c.lineWidth = 15;
+    c.strokeStyle = c.fillStyle = FIG.cyan; c.lineCap = 'butt'; c.lineJoin = 'miter';
+    c.shadowColor = FIG.cyan; c.shadowBlur = 6;
+    c.beginPath(); c.arc(14, -40, 11, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 14;
     const seg = (...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
-    seg(4, -22, -8, 12);                              // 몸통 (앞으로 기욺)
-    seg(4, -20, 22, -10, 36, -18);                    // 앞팔
-    seg(2, -20, -16, -10, -28, -22);                  // 뒷팔
-    seg(-8, 12, 10, 26, 6, 46);                       // 앞다리
-    seg(-8, 12, -20, 30, -40, 34);                    // 뒷다리
+    seg(4, -22, -8, 12); seg(4, -20, 22, -10, 36, -18); seg(2, -20, -16, -10, -28, -22); seg(-8, 12, 10, 26, 6, 46); seg(-8, 12, -20, 30, -40, 34);
     c.restore();
   };
-  return makeBanner(width, (c, W, H, k, words) => {
-    c.fillStyle = ESCAPE.bg; c.fillRect(0, 0, W, H);
-    runner(c, k, 300 * k, H / 2 + 6 * k, 260 * k);
-    runner(c, k, W - 300 * k, H / 2 + 6 * k, 260 * k);
-    words(ESCAPE.title, ESCAPE.big, ESCAPE.line, ESCAPE.color, ESCAPE.color);
+  return makeBanner(width, (c, W, H, k) => {
+    bannerCard(c, W, H, k, { glow: FIG.cyan, seal: '脫出', en: 'SUCCESS · ESCAPED', ko: ESCAPE.title.replace(/[[\]]/g, ''), line: ESCAPE.line });
+    runner(c, k, W - H * 0.42, H / 2 + 4 * k, H * 0.5);
   });
 }
 
+/** 수리 완료 창: 청록 꺾쇠 + 修理 도장 + REPAIRED / 수리 완료 / ○○에게 전달 */
 export function makeRepairedPanel(width) {
   let who = '';
   const mesh = makeBanner(width, (c, W, H, k) => {
-    const r = 0;
-    c.fillStyle = REPAIRED.bg;
-    c.beginPath(); c.roundRect(0, 0, W, H, r); c.fill();
-    const g = c.createLinearGradient(0, 0, 0, H);                  // 안쪽 그림자(Figma inner shadow)
-    g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(0.18, 'rgba(0,0,0,0)'); g.addColorStop(0.82, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
-    c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, W, H, r); c.fill();
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = REPAIRED.color;
-    c.shadowColor = 'rgba(40,241,241,.35)'; c.shadowBlur = 10 * k;
-    c.font = `600 ${50 * k}px "Pretendard", ${FONT}`;
-    c.fillText(REPAIRED.title, W / 2, H * 0.33);
-    c.font = `600 ${78 * k}px "Pretendard", ${FONT}`;
-    c.fillText(REPAIRED.line(who), W / 2, H * 0.66, W - 120 * k);
+    bannerCard(c, W, H, k, { glow: FIG.cyan, seal: '修理', en: 'REPAIRED', ko: REPAIRED.title.replace(/[[\]]/g, ''), line: who ? REPAIRED.line(`'${who}'`) : '' });
   }, REPAIRED.w, REPAIRED.h);
   const show = mesh.userData.show;
   mesh.userData.show = (name, sec = REPAIRED.show) => { who = name; mesh.userData.redraw(); show(sec); };
   return mesh;
 }
 
-/** 게임 오버 창 (팀 Figma 「탈출 창 · 조직 신뢰도 잃었을 때만」): GAME OVER / 까닭 / 번 돈·판매 / [키] 다시 시작 */
+/** 게임 오버 창 (조직 신뢰를 잃었을 때만): 빨간 꺾쇠 + 終局 도장 + GAME OVER / 까닭 / 번 돈·판매 / [키] 다시 시작 */
 export function makeGameOverPanel(width) {
   let d = { text: '', money: '', sold: 0, key: '[R]' };
   const mesh = makeBanner(width, (c, W, H, k) => {
-    c.fillStyle = 'rgba(30,30,30,.95)'; c.fillRect(0, 0, W, H);
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.save(); c.shadowColor = 'rgba(255,59,48,.45)'; c.shadowBlur = 18 * k;
-    c.fillStyle = FIG.red; c.font = `${150 * k}px "Black Ops One", Impact, "Arial Black", sans-serif`;
-    c.fillText('GAME OVER', W / 2, 120 * k); c.restore();
-    figText(c, d.text, W / 2, 255 * k, 64 * k, { max: W - 600 * k });
-    figText(c, '번 돈', 520 * k, 325 * k, 40 * k, { color: FIG.dim });
-    figText(c, d.money, 520 * k, 390 * k, 58 * k);
-    figText(c, '판매', W - 520 * k, 325 * k, 40 * k, { color: FIG.dim });
-    figText(c, `${d.sold}건`, W - 520 * k, 390 * k, 58 * k);
-    figBox(c, W / 2 - 250 * k, 345 * k, 190 * k, 70 * k, { fill: 'rgba(0,0,0,0)', line: '#cfcfcf', r: 4, lw: 3 * k });
-    figText(c, d.key, W / 2 - 155 * k, 380 * k, 40 * k, { max: 170 * k });
-    figText(c, '다시 시작', W / 2 + 60 * k, 380 * k, 50 * k);
+    const m = 14 * k;
+    figBox(c, m, m, W - m * 2, H - m * 2, { fill: 'rgba(10,9,8,.95)', glow: FIG.red, lw: 5 * k });
+    hazard(c, m, m, W - m * 2, H * 0.05, 'rgba(200,40,30,.5)');
+    const s = H * 0.56, sx = H * 0.19;
+    stampBlock(c, sx, (H - s) / 2, s, '終', '局');
+    const x = sx + s + H * 0.13, max = W - x - H * 0.2;
+    figText(c, 'GAME OVER', x, H * 0.27, H * 0.24, { face: 'en', align: 'left', color: FIG.red, max: max * 0.6 });
+    figText(c, d.text, x, H * 0.5, H * 0.1, { align: 'left', max });
+    figText(c, '번 돈', x, H * 0.7, H * 0.075, { align: 'left', color: FIG.dim });
+    figText(c, d.money, x, H * 0.82, H * 0.11, { face: 'en', align: 'left' });
+    figText(c, '판매', x + max * 0.32, H * 0.7, H * 0.075, { align: 'left', color: FIG.dim });
+    figText(c, `${d.sold}건`, x + max * 0.32, H * 0.82, H * 0.11, { bold: true, align: 'left' });
+    keyCap(c, W - H * 0.2 - max * 0.36, H * 0.74, H * 0.16, d.key, '다시 시작');
   });
   const show = mesh.userData.show;
   mesh.userData.show = (data) => { const key = JSON.stringify(data); if (key !== JSON.stringify(d) || !mesh.visible) { d = data; mesh.userData.redraw(); } if (!mesh.visible) show(Infinity); };
-  figFonts().then(() => mesh.userData.redraw());
   return mesh;
 }
 

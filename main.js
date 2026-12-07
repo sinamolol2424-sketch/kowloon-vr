@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Intro, PlaceCard } from './intro.js';
+import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
@@ -84,7 +85,7 @@ const loader = new GLTFLoader();
 loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
 let map, floor, portals = [];
 const grabbables = [];       // 손에 들 수 있는 것: userData.kind = 'bag' | 'gun'
-let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, arrest = null, guns = null, repair = null, guide = null;
+let routes = null, bench = null, bagModel = null, game = null, nav = null, police = null, shutter = null, solid = null, street = null, arrest = null, guns = null, repair = null, guide = null, help = null;
 
 /** 사람 모델: 금속 값 때문에 어둠 속에서 거의 안 보여서, 금속을 빼고 피부·옷 색이 살짝 스스로 보이게 */
 function personLook(root) {
@@ -262,6 +263,8 @@ async function load() {
     travel: (to, yaw, text) => fadeTo(() => { const y = groundAt(to, 1.5); if (y !== null) to.y = y; goTo(to); if (text) say(text); }),
   });
   police.routes = routes;
+  help = new RaidHelp({ scene, nav, police, repair, routes, models: people, say, feet, eye: () => camera.getWorldPosition(new THREE.Vector3()) });
+  police.help = help;
   guide = new Guide({
     scene, map, game, police, repair, routes, bench, feet, settings, stairs: police.stairs,
     eye: () => camera.getWorldPosition(new THREE.Vector3()), vr: () => renderer.xr.isPresenting,
@@ -347,6 +350,8 @@ function restart() {
   const keepRun = game.over?.title !== '게임 오버' && !!game.over;
   game.reset(keepRun);
   police.reset();
+  help?.stop();
+  placeCard.hide(); lastPlace = '';
   street.reset();
   repair.reset(keepRun);
   fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); });
@@ -1180,6 +1185,7 @@ renderer.setAnimationLoop(() => {
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
     for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up || o.userData.lid);   // 지하에서도 7층 바닥판(지하 천장)은 보인다
     routes.tick();
+    if (!arrest?.active && !game?.over) help?.tick(dt); else if (game?.over && help?.on) help.stop();
     drawStatus();
     if (street.open) {                              // 고르려는 선택지를 밝게
       let i = -1;

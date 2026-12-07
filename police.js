@@ -190,7 +190,7 @@ export class Police {
       const friends = this.friends?.() ?? [];
       this.siren = POLICE.siren + friends.length * 5;              // 신뢰도 60 이상인 이웃이 시간을 벌어 준다
       this.beat = 0;
-      if (friends.length) this.say(`이웃 ${friends.length}명이 시간을 벌어 준다 · 추격까지 ${this.siren}초`, 'good');   // 급습 알림은 급습 창(main.js raidPanel)이 띄운다
+      // 이웃 도움 알림은 helpers.js 가 (복도로 나와 경찰을 막는다)
       this.onRaid();
     }
     if (this.phase) sound('bad');
@@ -290,7 +290,7 @@ export class Police {
     }
     const out = this.routes?.exitAt(me);
     if (out && this.shots) this.extraCops = (this.extraCops ?? 0) + 1;        // 총을 쏘고 달아났으면 다음 급습에 한 명 더
-    if (out) { const last = out.charCodeAt(out.length - 1) - 0xac00, jong = last >= 0 && last < 11172 ? last % 28 : 0; this.setOver('탈출 성공', `${out}${jong && jong !== 8 ? '으로' : '로'} 빠져나왔습니다`, true); }   // 받침 있으면 '으로'(ㄹ 받침은 '로')
+    if (out) { const last = out.charCodeAt(out.length - 1) - 0xac00, jong = last >= 0 && last < 11172 ? last % 28 : 0; this.setOver('탈출 성공', `${out}${jong && jong !== 8 ? '으로' : '로'} 빠져나왔습니다${this.help?.credit(out) ?? ''}`, true); }   // 받침 있으면 '으로'(ㄹ 받침은 '로')
   }
   plan(c, me) {
     c.hop = null;
