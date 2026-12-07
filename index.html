@@ -4,32 +4,104 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>구룡성채 수리점 VR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Black+Ops+One&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&text=%E4%B9%9D%E9%BE%8D%E5%9F%8E%E5%AF%A8%E4%BF%AE%E7%90%86%E9%9B%BB%E5%99%A8%E6%94%B6%E9%9F%B3%E6%A9%9F%E8%A6%96%E7%A7%98%E5%AF%86%E5%A7%94%E8%A8%97%C2%B7&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #0b0a09; color: #e9dcc2; font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; overflow: hidden; }
+  /* UI 규칙 (팀 Figma 「UI 디자인 수정용」, 12/7): 네모 검은 판 + 청록 꺾쇠, 비밀·위험은 도장 빨강, 강조는 청록 하나.
+     한글 제목 Black Han Sans · 영어·숫자 Black Ops One · 한자 Noto Serif TC · 읽는 글 Pretendard SemiBold */
+  :root { --cyan: #28f1f1; --red: #c8281e; --paper: #f1ebdf; --dim: rgba(233,226,211,.6); --ink: #0b0a09; --panel: rgba(12,11,10,.9); --line: rgba(233,226,211,.18);
+    --ko: "Black Han Sans", Pretendard, sans-serif; --en: "Black Ops One", Impact, sans-serif; --zh: "Noto Serif TC", "Songti TC", serif; --tx: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); font-family: var(--tx); font-weight: 600; overflow: hidden; }
   canvas { display: block; }
-  /* 시작 화면도 상태창과 같은 모양 (12/7) */
-  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 8, 8, .78); }
+  button { font: inherit; }
+
+  /* ---------- 01 시작 화면 ---------- */
+  #start { position: fixed; inset: 0; overflow: hidden; background: var(--ink) url(assets/ui/start_bg.jpg) center / cover no-repeat; --u: min(1vw, 1.78vh); }
   #start[hidden] { display: none; }
-  #start .card { width: min(620px, 92vw); background: rgba(30,30,30,.93); border: 1px solid #4a4a4a; border-radius: 6px; padding: 26px 28px; color: #f2f2f2; font-weight: 600; }
-  h1 { margin: 0 0 6px; font-size: 30px; font-weight: 700; color: #f2f2f2; padding-bottom: 14px; border-bottom: 1px solid #5a5a5a; }
-  p { margin: 0; line-height: 1.7; }
-  #load { margin: 14px 0; color: #a3a3a3; font-size: 14px; }
-  button { font: inherit; font-weight: 700; width: 100%; padding: 13px 22px; border: 1px solid #28f1f1; border-radius: 4px; background: rgba(40,241,241,.12); color: #28f1f1; cursor: pointer; }
-  button:hover:not(:disabled) { background: rgba(40,241,241,.24); }
-  button:disabled { opacity: .45; cursor: default; }
-  .keys { margin-top: 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; color: #cfcfcf; }
-  .keys div { display: grid; grid-template-columns: 78px 1fr; }
-  .keys b { color: #28f1f1; font-weight: 700; }
-  .credit { display: inline-block; margin-top: 16px; font-size: 12px; color: #a3a3a3; }
-  #VRButton { border: 1px solid #28f1f1 !important; border-radius: 4px !important; color: #28f1f1 !important; background: rgba(30,30,30,.9) !important; font-family: inherit !important; font-weight: 700 !important; opacity: 1 !important; }
-  /* 팀 Figma 「상태창」: 검은 판 · 흰 글자 · 할 일은 청록 (12/7) */
-  #where, #status, #hint { background: rgba(30,30,30,.88); border: 1px solid #4a4a4a; border-radius: 6px; padding: 8px 14px; color: #f2f2f2; font-weight: 600; }
-  #where { position: fixed; left: 16px; top: 14px; }
-  #status { position: fixed; right: 16px; top: 14px; text-align: right; white-space: pre-line; line-height: 1.6; }
-  #status::first-line { font-size: 1.05em; }
-  #hint { width: max-content; max-width: 90vw; text-align: center; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); }
+  #start::before { content: ""; position: absolute; inset: 0; background:
+      linear-gradient(90deg, rgba(7,6,5,.94) 0%, rgba(7,6,5,.72) 42%, rgba(7,6,5,.18) 75%, rgba(7,6,5,.3) 100%),
+      linear-gradient(180deg, rgba(7,6,5,.55) 0%, rgba(7,6,5,0) 22%, rgba(7,6,5,0) 70%, rgba(7,6,5,.9) 100%); }
+  #start::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(0,0,0,.28) 0 1px, transparent 1px 4px); }
+  #start > * { position: absolute; z-index: 1; }
+  .corner { width: calc(var(--u) * 2.5); height: calc(var(--u) * 2.5); border: 0 solid rgba(233,226,211,.55); }
+  .corner.tl { left: calc(var(--u) * 2.9); top: calc(var(--u) * 2.9); border-width: 2px 0 0 2px; }
+  .corner.tr { right: calc(var(--u) * 2.9); top: calc(var(--u) * 2.9); border-width: 2px 2px 0 0; }
+  .corner.bl { left: calc(var(--u) * 2.9); bottom: calc(var(--u) * 2.9); border-width: 0 0 2px 2px; }
+  .corner.br { right: calc(var(--u) * 2.9); bottom: calc(var(--u) * 2.9); border-width: 0 2px 2px 0; }
+  .topline { left: calc(var(--u) * 7.3); right: calc(var(--u) * 7.3); top: calc(var(--u) * 3.8); display: flex; justify-content: space-between; font: calc(var(--u) * .95) var(--en); letter-spacing: .3em; color: var(--dim); }
+  .title { left: calc(var(--u) * 7.3); top: calc(var(--u) * 8.5); }
+  .seal { position: absolute; left: 0; top: 0; width: calc(var(--u) * 4.5); height: calc(var(--u) * 4.5); background: var(--red); color: #f3e6cf; font: 900 calc(var(--u) * 1.55)/1.05 var(--zh);
+    display: grid; place-content: center; text-align: center; box-shadow: inset 0 0 0 calc(var(--u) * .3) var(--red), inset 0 0 0 calc(var(--u) * .4) #f3e6cf; }
+  .kicker { margin-left: calc(var(--u) * 5.6); height: calc(var(--u) * 4.5); display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * .5); }
+  .kicker b { font: calc(var(--u) * 1.05) var(--en); letter-spacing: .3em; color: var(--cyan); }
+  .kicker span { font-size: calc(var(--u) * 1.15); color: rgba(233,226,211,.7); }
+  .title h1 { margin: calc(var(--u) * 1.2) 0 0 calc(var(--u) * -.4); font: 900 calc(var(--u) * 8.75)/1 var(--zh); letter-spacing: .06em; color: var(--cyan);
+    text-shadow: 0 0 calc(var(--u) * .5) rgba(40,241,241,.9), 0 0 calc(var(--u) * 2) rgba(40,241,241,.55), 0 0 calc(var(--u) * 4.5) rgba(40,241,241,.3); }
+  .title h2 { margin: calc(var(--u) * .8) 0 0; font: 400 calc(var(--u) * 4.8)/1 var(--ko); letter-spacing: .02em; color: var(--paper); }
+  .title .sub { margin-top: calc(var(--u) * 1.2); display: flex; align-items: center; gap: calc(var(--u) * 1); font: calc(var(--u) * .95) var(--en); letter-spacing: .45em; color: rgba(233,226,211,.55); }
+  .title .sub i { width: calc(var(--u) * 6.25); height: calc(var(--u) * .32); background: var(--red); }
+  .menu { margin-top: calc(var(--u) * 2.2); display: flex; flex-direction: column; gap: calc(var(--u) * .35); padding-left: 0; }
+  .menu > * { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: calc(var(--u) * 1.6); width: calc(var(--u) * 26); height: calc(var(--u) * 2.9);
+    padding: 0 calc(var(--u) * 2.6) 0 calc(var(--u) * 1.25); font: 400 calc(var(--u) * 1.6) var(--ko); color: var(--paper); clip-path: polygon(0 0, calc(100% - var(--u) * 1.4) 0, 100% 50%, calc(100% - var(--u) * 1.4) 100%, 0 100%); }
+  .menu em { font: normal calc(var(--u) * 1.05) var(--en); color: var(--cyan); width: calc(var(--u) * 1.4); }
+  .menu small { font: 600 calc(var(--u) * .9) var(--tx); color: rgba(233,226,211,.45); margin-left: auto; }
+  .menu .arrow { margin-left: auto; width: 0; height: 0; border: calc(var(--u) * .5) solid transparent; border-left: calc(var(--u) * .75) solid currentColor; border-right: 0; opacity: 0; }
+  .menu > .on, .menu > *:not(:disabled):not(.off):hover, .menu > *:focus-visible { background: var(--cyan); color: var(--ink); }
+  .menu > .on em, .menu > *:not(:disabled):not(.off):hover em, .menu > *:focus-visible em, .menu > .on small, .menu > *:not(:disabled):not(.off):hover small { color: var(--ink); }
+  .menu > .on .arrow, .menu > *:hover .arrow { opacity: 1; }
+  .menu:hover > .on:not(:hover) { background: none; color: var(--paper); }
+  .menu:hover > .on:not(:hover) em { color: var(--cyan); }
+  .menu:hover > .on:not(:hover) .arrow { opacity: 0; }
+  .menu > :disabled, .menu > .off { cursor: default; color: rgba(233,226,211,.4); }
+  .menu > :disabled em, .menu > .off em { color: rgba(40,241,241,.4); }
+  .menu > .on:disabled { background: rgba(40,241,241,.35); color: var(--ink); } .menu > .on:disabled em { color: var(--ink); }
+  .howto { left: calc(var(--u) * 36); bottom: calc(var(--u) * 10); width: calc(var(--u) * 34); padding: calc(var(--u) * 1.6) calc(var(--u) * 1.9); background: var(--panel); border: 1px solid var(--line);
+    font-size: calc(var(--u) * .95); line-height: 1.7; color: rgba(233,226,211,.8); display: grid; gap: calc(var(--u) * .8); }
+  .howto[hidden] { display: none; }
+  .howto::before { content: "CONTROLS"; font: calc(var(--u) * .9) var(--en); letter-spacing: .3em; color: var(--cyan); }
+  .howto div { display: grid; grid-template-columns: calc(var(--u) * 7) 1fr; }
+  .howto b { font: 400 calc(var(--u) * 1.15) var(--ko); color: var(--paper); }
+  .sign { right: calc(var(--u) * 7.3); top: calc(var(--u) * 10.9); width: calc(var(--u) * 5.85); padding: calc(var(--u) * 1.1) 0 calc(var(--u) * .9); background: rgba(122,20,16,.92);
+    box-shadow: inset 0 0 0 calc(var(--u) * .42) rgba(122,20,16,.92), inset 0 0 0 calc(var(--u) * .52) rgba(232,181,74,.8); display: flex; flex-direction: column; align-items: center; }
+  .sign b { font: 900 calc(var(--u) * 3.95)/1.45 var(--zh); color: #f0c25a; }
+  .sign small { margin-top: calc(var(--u) * .6); font: 900 calc(var(--u) * .78) var(--zh); color: rgba(240,194,90,.8); letter-spacing: .1em; }
+  .loading { right: calc(var(--u) * 7.3); bottom: calc(var(--u) * 6.3); width: calc(var(--u) * 23); }
+  .loading div:first-child { display: flex; justify-content: space-between; align-items: baseline; }
+  .loading b { font: 400 calc(var(--u) * .95) var(--en); letter-spacing: .3em; color: var(--cyan); }
+  #load { font-size: calc(var(--u) * .95); color: rgba(233,226,211,.7); }
+  .bar { margin-top: calc(var(--u) * .9); height: calc(var(--u) * .21); background: rgba(233,226,211,.18); }
+  .bar i { display: block; height: 100%; width: 0; background: var(--cyan); transition: width .2s; }
+  .ticks { margin-top: calc(var(--u) * .4); height: calc(var(--u) * .42); background: linear-gradient(90deg, rgba(233,226,211,.35) 2px, transparent 2px) 0 0 / 25% 100%, linear-gradient(90deg, transparent calc(100% - 2px), rgba(233,226,211,.35) 0); }
+  .keyline { left: calc(var(--u) * 7.3); bottom: calc(var(--u) * 3.6); display: flex; align-items: center; gap: calc(var(--u) * .6); font-size: calc(var(--u) * .85); color: rgba(233,226,211,.7); }
+  .keyline kbd { font: calc(var(--u) * .75) var(--en); color: var(--paper); border: 1px solid rgba(233,226,211,.5); padding: calc(var(--u) * .3) calc(var(--u) * .55); margin-left: calc(var(--u) * 1.4); }
+  .keyline kbd:first-child { margin-left: 0; }
+  @media (max-aspect-ratio: 1/1) {                       /* 세로 화면 (휴대폰·퀘스트 창): 간판을 빼고 한 줄로 */
+    #start { --u: 1.9vw; } .sign, .topline span:last-child { display: none; } .howto { left: calc(var(--u) * 7.3); top: auto; bottom: calc(var(--u) * 14); width: auto; right: calc(var(--u) * 7.3); }
+    .loading { left: calc(var(--u) * 7.3); right: auto; } .keyline { display: none; }
+  }
+  #start:not([hidden]) ~ #VRButton { display: none !important; }
+  #VRButton { border: 1px solid var(--cyan) !important; border-radius: 0 !important; color: var(--cyan) !important; background: var(--panel) !important; font-family: var(--en) !important; letter-spacing: .15em; opacity: 1 !important; }
+
+  /* ---------- 게임 화면 (PC) ---------- */
+  #where { position: fixed; left: 22px; top: 18px; padding: 8px 14px 8px 12px; background: var(--panel); border-left: 4px solid var(--cyan); font: 400 18px var(--ko); }
+  #status { position: fixed; right: 24px; top: 16px; text-align: right; display: grid; justify-items: end; gap: 4px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+  #status .money { font: 30px var(--en); }
+  #status .info { font-size: 14px; color: rgba(233,226,211,.8); white-space: pre; }
+  #status .cop { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+  #status .cop .en { font: 11px var(--en); letter-spacing: .25em; color: var(--dim); margin-right: 8px; }
+  #status .seg { width: 40px; height: 7px; background: rgba(233,226,211,.2); }
+  #status .seg.on { background: var(--red); }
+  #status .phase { font-size: 13px; color: var(--dim); }
+  #status .phase.bad { color: #ff5a4a; }
+  #status .todo { margin-top: 6px; padding: 6px 12px; background: var(--panel); border-right: 4px solid var(--cyan); color: var(--cyan); text-shadow: none; }
+  #hint { width: max-content; max-width: 90vw; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 12px 22px 12px 24px; background: var(--panel); border-left: 5px solid rgba(233,226,211,.5); color: var(--paper); }
+  #hint[data-kind="good"] { border-left-color: var(--cyan); }
+  #hint b { color: var(--cyan); font-weight: 600; }
+  #hint[data-kind="bad"] { border-left-color: var(--red); background: rgba(70,10,8,.9); }
   #hint:empty, #where:empty, #status:empty { display: none; }
-  #dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #28f1f1; opacity: .8; }
+  #dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--cyan); opacity: .8; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
@@ -38,17 +110,32 @@
 <body>
 <div id="where"></div><div id="status"></div><div id="dot"></div><div id="hint"></div>
 <div id="start">
-  <div class="card">
-    <h1>구룡성채 수리점</h1>
-    <p id="load">불러오는 중…</p>
-    <button id="play" disabled>PC로 둘러보기</button>
-    <div class="keys">
-      <div><b>PC</b>WASD 이동 · 마우스 시점 · E·클릭 집기/놓기/전화 받기 · Y 전화 받기 · 1 2 3 시비 선택 · G 경찰 매수 · Q 호신용 권총 · 클릭 쏘기 · Esc 나가기 · P 경찰 단계(시험)</div>
-      <div><b>VR</b>왼쪽 스틱 이동 · 오른쪽 스틱 돌기 · 방아쇠로 바닥을 가리켜 순간이동 · 그립 집기/놓기 · 총 들고 방아쇠 쏘기 · 왼손 X 설정 · 오른손 A 매수</div>
-      <div><b>에뮬레이터</b>F 집기/놓기 · C 수그리기 · V 권총 · Space 쏘기</div>
-    </div>
-    <a class="credit" href="credits.html">에셋 크레딧</a>
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div class="topline"><span>HONG KONG · 1984</span><span>7F · 電器修理</span></div>
+  <div class="title">
+    <div class="seal">九龍<br>修理</div>
+    <div class="kicker"><b>KOWLOON WALLED CITY</b><span>낮에는 라디오를 고치고, 밤에는 총을 조립한다.</span></div>
+    <h1>九龍城寨</h1>
+    <h2>구룡성채 수리점</h2>
+    <div class="sub"><i></i>REPAIR SHOP</div>
+    <nav class="menu">
+      <button id="play" class="on" disabled><em>01</em>PC로 들어가기<i class="arrow"></i></button>
+      <button id="vr" class="off"><em>02</em>VR로 들어가기<small id="vrnote">헤드셋 연결 필요</small></button>
+      <button id="howtoBtn"><em>03</em>조작법<i class="arrow"></i></button>
+      <a href="credits.html"><em>04</em>에셋 크레딧<i class="arrow"></i></a>
+    </nav>
   </div>
+  <div class="howto" id="howto" hidden>
+    <div><b>PC</b>WASD 이동 · 마우스 시점 · E·클릭 집기/놓기/전화 받기 · Y 전화 받기 · 1 2 3 시비 선택 · G 경찰 매수 · Q 호신용 권총 · 클릭 쏘기 · Esc 나가기 · P 경찰 단계(시험)</div>
+    <div><b>VR</b>왼쪽 스틱 이동 · 오른쪽 스틱 돌기 · 방아쇠로 바닥을 가리켜 순간이동 · 그립 집기/놓기 · 총 들고 방아쇠 쏘기 · 왼손 X 설정 · 오른손 A 매수</div>
+    <div><b>에뮬레이터</b>F 집기/놓기 · C 수그리기 · V 권총 · Space 쏘기</div>
+  </div>
+  <div class="sign"><b>電</b><b>器</b><b>修</b><b>理</b><small>收音機·電視</small></div>
+  <div class="loading">
+    <div><b>LOADING</b><span id="load">불러오는 중…</span></div>
+    <div class="bar"><i id="loadbar"></i></div><div class="ticks"></div>
+  </div>
+  <div class="keyline"><kbd>WASD</kbd>이동<kbd>MOUSE</kbd>시점<kbd>E</kbd>집기 · 전화 받기<kbd>ESC</kbd>나가기</div>
 </div>
 <script type="module" src="main.js"></script>
 </body>

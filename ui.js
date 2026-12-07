@@ -5,40 +5,62 @@ import * as THREE from 'three';
 export const won = n => `₩ ${Math.round(n).toLocaleString('en-US')}`;
 
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+const TITLE = `"Black Han Sans", ${FONT}`;                       // 한글 제목 (포스터 글씨)
+const EN = '"Black Ops One", Impact, "Arial Black", sans-serif'; // 영어·숫자 꾸밈 글씨
+const SEAL = '"Noto Serif TC", "Songti TC", serif';             // 도장 한자 (秘密委託 등)
 
-/** 팀 Figma 「상태창」 색 (12/7): 검은 판 + 흰 글자, 강조는 청록, 위험은 빨강, 비밀 의뢰 표시는 주황 */
-export const FIG = { bg: 'rgba(30,30,30,.93)', line: '#4a4a4a', text: '#f2f2f2', dim: '#a3a3a3', cyan: '#28f1f1', red: '#ff3b30', redBg: 'rgba(140,24,20,.9)',
-  amber: '#f0a020', green: '#5fe39a', track: '#4d4d4d' };
-// 예전 색 이름(호박색 판) → Figma 색
-const RECOLOR = { '#9dff8a': FIG.cyan, '#28f1f1': FIG.cyan, '#ff7b5c': FIG.red, '#ffb0a0': FIG.red, '#ffd79a': FIG.text, '#ffe6bf': FIG.text, '#ffb84d': FIG.amber,
-  '#b8a98a': FIG.dim, '#8f8169': FIG.dim, '#7fb8ff': FIG.line, '#e9a94a': FIG.line, '#1b1208': '#ffffff' };
+/** UI 규칙 (팀 Figma 「UI 디자인 수정용」, 12/7): 네모 검은 판 + 청록 꺾쇠, 비밀·위험은 도장 빨강, 강조는 청록 하나.
+ *  제목 한글 Black Han Sans · 영어/숫자 Black Ops One · 읽는 글 Pretendard SemiBold */
+export const FIG = { bg: 'rgba(12,11,10,.92)', line: 'rgba(233,226,211,.18)', text: '#f1ebdf', dim: '#a59f94', cyan: '#28f1f1', red: '#c8281e', redBg: 'rgba(120,20,14,.92)',
+  amber: '#28f1f1', green: '#28f1f1', track: 'rgba(233,226,211,.15)', paper: '#f3e6cf' };
+// 예전 색 이름(호박색 판) → 지금 색
+const RECOLOR = { '#9dff8a': FIG.cyan, '#28f1f1': FIG.cyan, '#ff7b5c': FIG.red, '#ffb0a0': FIG.red, '#ffd79a': FIG.text, '#ffe6bf': FIG.text, '#ffb84d': FIG.cyan,
+  '#b8a98a': FIG.dim, '#8f8169': FIG.dim, '#7fb8ff': FIG.line, '#e9a94a': FIG.line, '#1b1208': '#ffffff', '#ff3b30': FIG.red };
 const recolor = c => RECOLOR[c?.toLowerCase?.()] ?? c;
+/** 총 암호 → 영어 이름 (꾸밈 글씨) */
+export const CODE_EN = { 버번: 'BOURBON', 베르무트: 'VERMOUTH', 셰리: 'SHERRY', 압생트: 'ABSINTHE' };
 let panelFont = null;
-/** Pretendard SemiBold·Bold (CDN). 다 읽으면 판을 다시 그린다 */
+/** 글꼴 (CDN). 다 읽으면 판을 다시 그린다 */
 export function figFonts() {
-  panelFont ??= Promise.all(['SemiBold', 'Bold'].map((w, i) => new FontFace('Pretendard', `url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-${w}.woff2)`, { weight: i ? '700' : '600' })
-    .load().then(f => { document.fonts.add(f); return f; }).catch(() => null)));
+  panelFont ??= Promise.all([
+    ...['SemiBold', 'Bold'].map((w, i) => new FontFace('Pretendard', `url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/woff2/Pretendard-${w}.woff2)`, { weight: i ? '700' : '600' })),
+    new FontFace('Black Han Sans', 'url(https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/blackhansans/BlackHanSans-Regular.ttf)'),
+    new FontFace('Black Ops One', 'url(https://cdn.jsdelivr.net/fontsource/fonts/black-ops-one@latest/latin-400-normal.woff2)'),
+  ].map(f => f.load().then(x => { document.fonts.add(x); return x; }).catch(() => null))
+    .concat(document.fonts.load(`900 40px ${SEAL}`, '秘密委託九龍修理電器').catch(() => null)));   // 한자는 index.html 의 구글 글꼴(필요한 글자만)
   return panelFont;
 }
-export const kr = (px, bold = false) => `${bold ? 700 : 600} ${px}px ${FONT}`;
-/** 둥근 판 (glow: 테두리 빛 색) */
-export function figBox(c, x, y, w, h, { fill = FIG.bg, line = FIG.line, glow = null, r = 10, lw = 2 } = {}) {
+/** 글꼴 이름: bold = 제목(Black Han Sans), en = 영어 꾸밈 */
+export const kr = (px, bold = false) => bold ? `400 ${px}px ${TITLE}` : `600 ${px}px ${FONT}`;
+const fontOf = (px, bold, face) => face === 'en' ? `400 ${px}px ${EN}` : face === 'seal' ? `900 ${px}px ${SEAL}` : kr(px, bold);
+/** 네모 판 + 모서리 꺾쇠 (glow: 꺾쇠 색 — 청록/빨강. 없으면 흐린 꺾쇠). r 은 예전 둥근 판 호환용(무시) */
+export function figBox(c, x, y, w, h, { fill = FIG.bg, line = FIG.line, glow = null, lw = 2, corner = true } = {}) {
   c.save();
-  c.beginPath(); c.roundRect(x, y, w, h, r);
-  c.fillStyle = fill; c.fill();
-  if (glow) { c.shadowColor = glow; c.shadowBlur = 22; c.strokeStyle = glow; c.lineWidth = lw * 2; c.stroke(); c.shadowBlur = 8; c.stroke(); }
-  else if (line) { c.strokeStyle = line; c.lineWidth = lw; c.stroke(); }
+  c.fillStyle = fill; c.fillRect(x, y, w, h);
+  if (line) { c.strokeStyle = line; c.lineWidth = Math.max(1, lw / 2); c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+  if (corner) {
+    const L = Math.min(w, h) * 0.09, t = Math.max(2, lw * 1.5);
+    c.strokeStyle = glow ?? 'rgba(233,226,211,.45)'; c.lineWidth = t;
+    if (glow) { c.shadowColor = glow; c.shadowBlur = t * 3; }
+    const o = t / 2;
+    for (const [px, py, dx, dy] of [[x + o, y + o, 1, 1], [x + w - o, y + o, -1, 1], [x + o, y + h - o, 1, -1], [x + w - o, y + h - o, -1, -1]]) {
+      c.beginPath(); c.moveTo(px, py + dy * L); c.lineTo(px, py); c.lineTo(px + dx * L, py); c.stroke();
+    }
+  }
   c.restore();
 }
-/** 한 줄 글자. '작은따옴표' 안은 청록으로 칠한다. 칸이 모자라면 글자를 줄인다 */
-export function figText(c, text, x, y, size, { color = FIG.text, bold = false, align = 'center', max = 1e9, hi = FIG.cyan } = {}) {
-  const parts = String(text).split(/('[^']+')/).filter(Boolean);
-  c.font = kr(size, bold);
-  let w = parts.reduce((t, p) => t + c.measureText(p).width, 0);
-  if (w > max) { size *= max / w; c.font = kr(size, bold); w = max; }
+/** 한 줄 글자. '작은따옴표' 안은 청록으로 칠한다. 칸이 모자라면 글자를 줄인다. face: 'en'(영어 꾸밈) · 'seal'(한자) */
+export function figText(c, text, x, y, size, { color = FIG.text, bold = false, align = 'center', max = 1e9, hi = FIG.cyan, face = null, spacing = 0 } = {}) {
+  const parts = String(text).split(/('[^']+')/).filter(Boolean).map(p => p.length > 2 && p.startsWith("'") && p.endsWith("'") ? { hi: p.slice(1, -1) } : p);
+  const str = p => p.hi ?? p;
+  c.font = fontOf(size, bold, face);
+  c.letterSpacing = `${spacing * size}px`;
+  let w = parts.reduce((t, p) => t + c.measureText(str(p)).width, 0);
+  if (w > max) { size *= max / w; c.font = fontOf(size, bold, face); c.letterSpacing = `${spacing * size}px`; w = max; }
   let px = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
   c.textAlign = 'left'; c.textBaseline = 'middle';
-  for (const p of parts) { c.fillStyle = p.startsWith("'") && p.length > 2 ? hi : color; c.fillText(p, px, y); px += c.measureText(p).width; }
+  for (const p of parts) { c.fillStyle = p.hi ? hi : color; c.fillText(str(p), px, y); px += c.measureText(str(p)).width; }
+  c.letterSpacing = '0px';
   return size;
 }
 /** 막대 (남은 시간 등) */
@@ -46,8 +68,31 @@ export function figBar(c, x, y, w, h, k, color = FIG.cyan) {
   c.fillStyle = FIG.track; c.fillRect(x, y, w, h);
   c.fillStyle = color; c.fillRect(x, y, w * THREE.MathUtils.clamp(k, 0, 1), h);
 }
+/** 칸 막대 (전화가 울리는 동안 등) */
+function figSegs(c, x, y, w, h, k, n = 11, color = FIG.cyan) {
+  const gap = w * 0.012, sw = (w - gap * (n - 1)) / n, on = Math.round(THREE.MathUtils.clamp(k, 0, 1) * n);
+  for (let i = 0; i < n; i++) { c.fillStyle = i < on ? color : FIG.track; c.fillRect(x + i * (sw + gap), y, sw, h); }
+}
+/** 머리띠: 왼쪽 위 빨간 도장 띠(한자) */
+function sealTab(c, x, y, h, text) {
+  c.font = fontOf(h * 0.6, false, 'seal');
+  const w = c.measureText(text).width + h * 0.8;
+  c.fillStyle = FIG.red; c.fillRect(x, y, w, h);
+  figText(c, text, x + w / 2, y + h * 0.54, h * 0.6, { face: 'seal', color: FIG.paper });
+  return w;
+}
+/** 키 상자 [GRIP] + 설명 */
+function keyCap(c, x, y, h, key, label) {
+  const k = String(key).replace(/[[\]]/g, '');
+  c.font = fontOf(h * 0.48, false, 'en');
+  const w = Math.max(h, c.measureText(k).width + h * 0.7);
+  c.strokeStyle = 'rgba(233,226,211,.6)'; c.lineWidth = Math.max(1.5, h * 0.05); c.strokeRect(x, y, w, h);
+  figText(c, k, x + w / 2, y + h * 0.54, h * 0.48, { face: 'en' });
+  if (label) figText(c, label, x + w + h * 0.4, y + h / 2, h * 0.62, { align: 'left' });
+  return w;
+}
 
-/** 여러 줄 글자를 그리는 판. set([{text,size,color}...], 테두리색, 바탕색) — 팀 Figma 상태창 모양으로 그린다.
+/** 여러 줄 글자를 그리는 판. set([{text,size,color}...], 테두리색, 바탕색) — 네모 판 + 꺾쇠(좋은 일 청록·나쁜 일 빨강).
  *  paint(key, (ctx, W, H) => …) 로 모양을 직접 그릴 수도 있다 (key 가 같으면 다시 안 그림) */
 export function makePanel(width, height, px = 512) {
   const canvas = document.createElement('canvas');
@@ -69,12 +114,13 @@ export function makePanel(width, height, px = 512) {
   mesh.userData.set = (lines, border, fill) => mesh.userData.paint(['set', lines, border, fill], (c) => {
     const b = recolor(border);
     const glow = b === FIG.cyan || b === FIG.red ? b : null;
-    const m = glow ? pad / 2 : 2;                    // 빛 테두리만 번질 자리를 남긴다 · 모서리는 모든 카드가 같게
-    figBox(c, m, m, W - m * 2, H - m * 2, { fill: fill ? recolor(fill) === FIG.line ? FIG.redBg : fill : FIG.bg, glow, line: glow ? null : FIG.line, r: W * 0.012, lw: Math.max(2, W / 300) });
+    const m = glow ? pad / 3 : 2;                    // 꺾쇠 빛이 번질 자리
+    figBox(c, m, m, W - m * 2, H - m * 2, { fill: fill ? recolor(fill) === FIG.line ? FIG.redBg : fill : FIG.bg, glow, lw: Math.max(2, W / 300) });
+    if (glow) { c.fillStyle = glow; c.fillRect(m, m, Math.max(4, W * 0.012), H - m * 2); }   // 왼쪽 띠: 청록=좋은 일, 빨강=나쁜 일
     const total = lines.reduce((t, l) => t + l.size * 1.35, 0);
     let y = (H - total) / 2;
     for (const l of lines) {
-      figText(c, l.text, W / 2, y + l.size * 0.67, l.size, { color: recolor(l.color) || (glow && !l.color ? b : FIG.text), bold: l.bold, max: W - pad * 2.4 });
+      figText(c, l.text, W / 2, y + l.size * 0.67, l.size, { color: recolor(l.color) || FIG.text, bold: l.bold, max: W - pad * 2.4 });
       y += l.size * 1.35;
     }
   });
@@ -82,125 +128,122 @@ export function makePanel(width, height, px = 512) {
   return mesh;
 }
 
-/** 팀 Figma 카드들 (makePanel 의 paint 로 그림) */
+/** 판들 (makePanel 의 paint 로 그림) — 팀 Figma 「UI 디자인 수정용」 03~07 */
 export const CARD = {
-  /** 상태창 2~4: 전화 — 비밀 의뢰 / 종류, 의뢰인 남은 초, 총 이름, 전화 받기 [키], 남은 시간 막대 */
+  /** 03 전화: 秘密委託 도장 띠 · INCOMING CALL · 남은 초 / 발신자 조직 · 종류 / 암호 (영어) / 칸 막대 / [키] 수화기 들기 */
   call(c, W, H, { kind, code, left, total, key }) {
-    const p = W * 0.045;
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012 });
-    figText(c, `비밀 의뢰 / ${kind}`, p, H * 0.13, H * 0.075, { color: FIG.amber, align: 'left' });
-    const right = figText(c, `${Math.max(0, Math.ceil(left))}초`, W - p, H * 0.13, H * 0.075, { align: 'right', bold: true });
-    c.font = kr(right); const tw = c.measureText(`${Math.max(0, Math.ceil(left))}초`).width;
-    figText(c, '의뢰인', W - p - tw - H * 0.03, H * 0.13, H * 0.065, { align: 'right', color: '#d6d6d6' });
-    c.font = kr(H * 0.065); const lw = c.measureText('의뢰인').width;
-    phoneIcon(c, W - p - tw - lw - H * 0.1, H * 0.13, H * 0.075, '#d6d6d6');
-    c.fillStyle = '#5a5a5a'; c.fillRect(p, H * 0.24, W - p * 2, 2);
-    c.font = kr(H * 0.17, true); const cw = c.measureText(code).width;
-    gunIcon(c, W / 2 - cw / 2 - H * 0.2, H * 0.45, H * 0.2, '#8d8d8d');
-    figText(c, code, W / 2 + H * 0.06, H * 0.45, H * 0.17, { color: FIG.green, bold: true });
-    figBox(c, p * 1.6, H * 0.63, W - p * 3.2, H * 0.17, { fill: 'rgba(0,0,0,0)', line: '#cfcfcf', r: 2, lw: 2 });
-    figText(c, `전화 받기 ${key}`, W / 2, H * 0.715, H * 0.075);
-    figBar(c, p * 1.6, H * 0.88, W - p * 3.2, H * 0.03, total ? left / total : 0, '#ffffff');
-  },
-  /** 총기 보관함 창: 제목·총 갯수, 줄마다 이름·종류·그림, 다음에 꺼낼 총은 테두리 */
-  vault(c, W, H, { title, items, sel, note }) {
     const p = W * 0.05;
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012 });
-    figText(c, title, p, H * 0.075, H * 0.05, { align: 'left' });
-    figText(c, `총기 갯수 ${items.reduce((t, i) => t + i.count, 0)}개`, W - p, H * 0.075, H * 0.045, { align: 'right' });
-    c.fillStyle = '#5a5a5a'; c.fillRect(p, H * 0.13, W - p * 2, 2);
+    figBox(c, 2, 2, W - 4, H - 4, { glow: FIG.cyan, lw: W / 250 });
+    const tw = sealTab(c, 2, 2, H * 0.15, '秘密委託');
+    figText(c, 'INCOMING CALL', tw + W * 0.03, H * 0.085, H * 0.055, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.22 });
+    figText(c, `00:${String(Math.max(0, Math.ceil(left))).padStart(2, '0')}`, W - p, H * 0.09, H * 0.085, { face: 'en', align: 'right', color: FIG.cyan });
+    figText(c, '발신자', p, H * 0.33, H * 0.068, { align: 'left', color: FIG.dim });
+    figText(c, `조직 · ${kind}`, p + W * 0.13, H * 0.335, H * 0.11, { align: 'left', bold: true, max: W * 0.75 });
+    figText(c, '암호', p, H * 0.54, H * 0.068, { align: 'left', color: FIG.dim });
+    const cs = figText(c, code, p + W * 0.13, H * 0.555, H * 0.19, { align: 'left', bold: true, color: FIG.cyan });
+    c.font = kr(cs, true); const cw = c.measureText(code).width;
+    figText(c, CODE_EN[code] ?? '', p + W * 0.13 + cw + W * 0.03, H * 0.56, H * 0.065, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.15 });
+    figSegs(c, p, H * 0.7, W - p * 2, H * 0.03, total ? left / total : 0);
+    keyCap(c, p, H * 0.8, H * 0.11, key, '수화기 들기');
+  },
+  /** 총기 보관함 창: 제목·총 갯수, 줄마다 이름·종류·그림, 다음에 꺼낼 총은 청록 테두리 */
+  vault(c, W, H, { title, items, sel, note }) {
+    const p = W * 0.06;
+    figBox(c, 2, 2, W - 4, H - 4, { glow: FIG.cyan, lw: W / 250 });
+    figText(c, 'GUN LOCKER', p, H * 0.06, H * 0.03, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.2 });
+    figText(c, title, p, H * 0.105, H * 0.05, { align: 'left', bold: true });
+    figText(c, `${items.reduce((t, i) => t + i.count, 0)}`, W - p, H * 0.095, H * 0.065, { face: 'en', align: 'right', color: FIG.cyan });
+    c.fillStyle = FIG.line; c.fillRect(p, H * 0.15, W - p * 2, 2);
     if (!items.length) figText(c, '비어 있음', W / 2, H * 0.5, H * 0.05, { color: FIG.dim });
-    const rowH = H * 0.72 / 4;
+    const rowH = H * 0.7 / 4;
     items.slice(0, 4).forEach((it, i) => {
-      const y = H * 0.17 + i * (rowH + H * 0.012), x = p * 1.6, w = W - p * 3.2;
-      figBox(c, x, y, w, rowH, { fill: '#262626', line: it.code === sel ? '#bdbdbd' : null, r: 2 });
-      figText(c, it.code, x + w * 0.04, y + rowH * 0.36, rowH * 0.22, { align: 'left' });
-      figText(c, `${it.title}${it.count > 1 ? ` × ${it.count}` : ''}`, x + w * 0.04, y + rowH * 0.66, rowH * 0.17, { align: 'left', color: '#cfcfcf' });
+      const y = H * 0.18 + i * (rowH + H * 0.012), x = p, w = W - p * 2, on = it.code === sel;
+      c.fillStyle = on ? 'rgba(40,241,241,.08)' : 'rgba(233,226,211,.05)'; c.fillRect(x, y, w, rowH);
+      if (on) { c.strokeStyle = FIG.cyan; c.lineWidth = 2; c.strokeRect(x + 1, y + 1, w - 2, rowH - 2); c.fillStyle = FIG.cyan; c.fillRect(x, y, w * 0.012, rowH); }
+      figText(c, it.code, x + w * 0.05, y + rowH * 0.36, rowH * 0.24, { align: 'left', bold: true, color: on ? FIG.cyan : FIG.text });
+      figText(c, `${it.title}${it.count > 1 ? ` × ${it.count}` : ''}`, x + w * 0.05, y + rowH * 0.68, rowH * 0.16, { align: 'left', color: FIG.dim });
       if (it.img) { const ih = rowH * 0.82, iw = Math.min(w * 0.6, ih * it.img.width / it.img.height); c.drawImage(it.img, x + w * 0.96 - iw, y + (rowH - ih) / 2, iw, ih); }
     });
-    if (note) figText(c, note, W / 2, H * 0.965, H * 0.032, { color: FIG.dim });
+    if (note) figText(c, note, W / 2, H * 0.955, H * 0.03, { color: FIG.dim });
   },
-  /** 총 조립: 총 이름 · 종류, 다음 할 일, 남은 시간 [키], 청록 막대 */
+  /** 총 조립: ASSEMBLY · 남은 시간 / 총 이름 / 다음 할 일 / [키] / 막대 */
   assembly(c, W, H, { title, next, left, total, key }) {
     const p = W * 0.05, low = left < 15;
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012, glow: low ? FIG.red : null });
-    figText(c, title, p, H * 0.24, H * 0.13, { align: 'left', bold: true });
-    figText(c, next, p, H * 0.6, H * 0.085, { align: 'left', max: W * 0.66 });
-    figText(c, `남은 시간 ${Math.max(0, Math.ceil(left))}초`, W - p, H * 0.47, H * 0.065, { align: 'right', color: low ? FIG.red : FIG.dim });
-    figText(c, key, W - p, H * 0.62, H * 0.08, { align: 'right' });
-    figBar(c, p, H * 0.8, W - p * 2, H * 0.06, total ? left / total : 0, low ? FIG.red : FIG.cyan);
+    figBox(c, 2, 2, W - 4, H - 4, { glow: low ? FIG.red : FIG.cyan, lw: W / 250 });
+    figText(c, 'ASSEMBLY', p, H * 0.15, H * 0.075, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.2 });
+    const s = Math.max(0, Math.ceil(left));
+    figText(c, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`, W - p, H * 0.2, H * 0.15, { face: 'en', align: 'right', color: low ? FIG.red : FIG.text });
+    figText(c, title, p, H * 0.36, H * 0.13, { align: 'left', bold: true, max: W * 0.6 });
+    figText(c, next, p, H * 0.6, H * 0.085, { align: 'left', max: W * 0.62 });
+    c.font = fontOf(H * 0.1 * 0.48, false, 'en');
+    const kw = Math.max(H * 0.1, c.measureText(String(key).replace(/[[\]]/g, '')).width + H * 0.07);
+    keyCap(c, W - p - kw, H * 0.52, H * 0.1, key);
+    figBar(c, p, H * 0.8, W - p * 2, H * 0.04, total ? left / total : 0, low ? FIG.red : FIG.cyan);
   },
-  /** 총 조립 완료: 청록 왼쪽 띠, ✓ COMPLETED, ○○ 완성!, 안내 */
+  /** 총 조립 완료: 청록 왼쪽 띠, COMPLETED, ○○ 완성!, 안내 */
   done(c, W, H, { title, sub }) {
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012 });
-    c.fillStyle = FIG.cyan; c.fillRect(2, 2, W * 0.022, H - 4);
-    const x = W * 0.1;
-    c.strokeStyle = '#e8e8e8'; c.lineWidth = H * 0.018;
-    c.beginPath(); c.arc(x + H * 0.06, H * 0.2, H * 0.06, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); c.moveTo(x + H * 0.03, H * 0.2); c.lineTo(x + H * 0.055, H * 0.23); c.lineTo(x + H * 0.095, H * 0.17); c.stroke();
-    figText(c, 'COMPLETED', x + H * 0.16, H * 0.2, H * 0.075, { align: 'left' });
-    figText(c, title, x, H * 0.48, H * 0.15, { align: 'left', bold: true, max: W * 0.85 });
-    figText(c, sub, x, H * 0.76, H * 0.08, { align: 'left', color: '#cfcfcf', max: W * 0.85 });
+    figBox(c, 2, 2, W - 4, H - 4, { glow: FIG.cyan, lw: W / 250 });
+    c.fillStyle = FIG.cyan; c.fillRect(2, 2, W * 0.015, H - 4);
+    const x = W * 0.07;
+    figText(c, 'COMPLETED', x, H * 0.2, H * 0.09, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.2 });
+    figText(c, title, x, H * 0.48, H * 0.17, { align: 'left', bold: true, max: W * 0.85 });
+    figText(c, sub, x, H * 0.76, H * 0.08, { align: 'left', color: FIG.dim, max: W * 0.85 });
   },
-  /** 미션 진행 / 의뢰 요청: TAG / 설명, 남은 시간, 큰 제목, 작은 안내, 막대(segs 칸이면 칸 막대) */
-  task(c, W, H, { tag, time, title, sub, k, segs = 0, done = 0, color = FIG.amber, urgent = false }) {
-    const p = W * 0.05;
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012, glow: urgent ? FIG.red : null });
-    figText(c, tag, p, H * 0.12, H * 0.085, { align: 'left', color: '#d6d6d6', max: W * 0.6 });
-    figText(c, time, W - p, H * 0.12, H * 0.09, { align: 'right', color: urgent ? FIG.red : '#d6d6d6' });
-    c.fillStyle = '#6a6a6a'; c.fillRect(p, H * 0.21, W - p * 2, 2);
-    figText(c, title, p, H * 0.44, H * 0.17, { align: 'left', bold: true, max: W - p * 2 });
-    figText(c, sub, p, H * 0.69, H * 0.095, { align: 'left', color: '#d6d6d6', max: segs ? W * 0.7 : W - p * 2 });
+  /** 04 미션 / 의뢰: MISSION 영어 · 시간(큰 숫자) / 제목 / 안내 / 막대(segs 칸이면 칸 막대) */
+  task(c, W, H, { tag, time, title, sub, k, segs = 0, done = 0, color = FIG.cyan, urgent = false }) {
+    const p = W * 0.05, [en, ko] = String(tag).split(' / ');
+    figBox(c, 2, 2, W - 4, H - 4, { glow: urgent ? FIG.red : FIG.cyan, lw: W / 250 });
+    const es = figText(c, en, p, H * 0.19, H * 0.085, { face: 'en', align: 'left', color: FIG.dim, spacing: 0.22 });
+    if (ko) { c.font = fontOf(es, false, 'en'); c.letterSpacing = `${es * 0.22}px`; const ew = c.measureText(en).width; c.letterSpacing = '0px'; figText(c, ko, p + ew + W * 0.02, H * 0.19, H * 0.075, { align: 'left', color: FIG.dim }); }
+    figText(c, time, W - p, H * 0.25, H * 0.21, { face: 'en', align: 'right', color: urgent ? FIG.red : FIG.text });
+    figText(c, title, p, H * 0.47, H * 0.18, { align: 'left', bold: true, max: W * 0.62 });
+    figText(c, sub, p, H * 0.7, H * 0.09, { align: 'left', color: FIG.dim, max: segs ? W * 0.7 : W - p * 2 });
     if (segs) {
-      figText(c, `${String(done).padStart(2, '0')} / ${String(segs).padStart(2, '0')}`, W - p, H * 0.69, H * 0.09, { align: 'right' });
+      figText(c, `${String(done).padStart(2, '0')} / ${String(segs).padStart(2, '0')}`, W - p, H * 0.7, H * 0.08, { face: 'en', align: 'right' });
       const gap = W * 0.015, sw = (W - p * 2 - gap * (segs - 1)) / segs;
-      for (let i = 0; i < segs; i++) { c.fillStyle = i < done ? color : FIG.track; c.fillRect(p + i * (sw + gap), H * 0.85, sw, H * 0.04); }
-    } else figBar(c, p, H * 0.85, W - p * 2, H * 0.04, k, urgent ? FIG.red : color);
+      for (let i = 0; i < segs; i++) { c.fillStyle = i < done ? color : FIG.track; c.fillRect(p + i * (sw + gap), H * 0.84, sw, H * 0.035); }
+    } else figBar(c, p, H * 0.84, W - p * 2, H * 0.03, k, urgent ? FIG.red : color);
   },
-  /** 시작 안내판: 제목 · 조작 · 할 일 01 02 03 · 주의 (상태창 카드와 같은 모양, 왼쪽 정렬) */
+  /** 시작 안내판: 도장 · 제목 · 조작 · 할 일 01 02 03 · 주의 */
   guide(c, W, H, { title, keys, steps, warn }) {
-    const p = W * 0.06;
-    figBox(c, 2, 2, W - 4, H - 4, { r: W * 0.012 });
-    figText(c, title, p, H * 0.09, H * 0.065, { align: 'left', bold: true });
-    c.fillStyle = '#5a5a5a'; c.fillRect(p, H * 0.155, W - p * 2, 2);
-    keys.forEach((k, i) => figText(c, k, p, H * (0.22 + i * 0.065), H * 0.05, { align: 'left', color: '#cfcfcf', max: W - p * 2 }));
+    const p = W * 0.07;
+    figBox(c, 2, 2, W - 4, H - 4, { glow: FIG.cyan, lw: W / 250 });
+    figText(c, 'HOW TO PLAY', p, H * 0.065, H * 0.032, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.25 });
+    figText(c, title, p, H * 0.12, H * 0.065, { align: 'left', bold: true });
+    c.fillStyle = FIG.red; c.fillRect(p, H * 0.165, W * 0.12, H * 0.008);
+    keys.forEach((k, i) => figText(c, k, p, H * (0.22 + i * 0.065), H * 0.045, { align: 'left', color: FIG.dim, max: W - p * 2 }));
     const y0 = H * (0.28 + keys.length * 0.065);
     figText(c, '화살표를 따라가세요', p, y0, H * 0.05, { align: 'left', color: FIG.cyan, bold: true });
     steps.forEach((t, i) => {
-      const y = y0 + H * 0.075 + i * H * 0.09;
-      figBox(c, p, y, W - p * 2, H * 0.075, { fill: '#262626', line: FIG.line, r: 3 });
-      figText(c, `${String(i + 1).padStart(2, '0')}  ${t}`, p + W * 0.03, y + H * 0.0375, H * 0.046, { align: 'left' });
+      const y = y0 + H * 0.06 + i * H * 0.09;
+      c.fillStyle = 'rgba(233,226,211,.05)'; c.fillRect(p, y, W - p * 2, H * 0.075);
+      figText(c, String(i + 1).padStart(2, '0'), p + W * 0.03, y + H * 0.04, H * 0.038, { face: 'en', align: 'left', color: FIG.cyan });
+      figText(c, t, p + W * 0.12, y + H * 0.0375, H * 0.044, { align: 'left', max: W - p * 2 - W * 0.14 });
     });
-    c.fillStyle = FIG.red; c.fillRect(p, H * 0.9, W * 0.012, H * 0.06);
-    figText(c, warn, p + W * 0.03, H * 0.93, H * 0.047, { align: 'left', color: FIG.red });
+    figText(c, `▲ ${warn}`, p, H * 0.93, H * 0.044, { align: 'left', color: FIG.red, max: W - p * 2 });
   },
-  /** 대화 및 선택지: 빨간 왼쪽 띠, 작은 빨간 제목, [키], 대사 */
+  /** 05 대화: ▲ 위험 상황(빨강) · [키] / "대사" (제목 글씨) */
   talk(c, W, H, { label, text, key, sub }) {
-    figBox(c, 2, 2, W - 4, H - 4, { r: 3 });
-    c.fillStyle = FIG.red; c.fillRect(2, 2, W * 0.02, H - 4);
-    figText(c, label, W * 0.06, H * 0.25, H * 0.17, { align: 'left', color: FIG.red });
-    if (key || sub) figText(c, `${sub ? sub + '  ' : ''}${key ?? ''}`, W * 0.96, H * 0.25, H * 0.17, { align: 'right', color: FIG.red });
-    figText(c, text, W * 0.06, H * 0.63, H * 0.25, { align: 'left', max: W * 0.9 });
+    const danger = label === '위험 상황';
+    figBox(c, 2, 2, W - 4, H - 4, { glow: danger ? FIG.red : FIG.cyan, lw: W / 250 });
+    figText(c, danger ? `▲ ${label}` : label, W * 0.05, H * 0.27, H * 0.16, { align: 'left', color: danger ? FIG.red : FIG.cyan });
+    if (key || sub) figText(c, `${sub ? sub + '  ' : ''}${key ?? ''}`, W * 0.95, H * 0.27, H * 0.15, { align: 'right', color: FIG.dim });
+    figText(c, text, W * 0.05, H * 0.64, H * 0.25, { align: 'left', bold: true, max: W * 0.9 });
   },
-  /** 부딪히면 뜨는 창: 01 사과하기 (고른 것은 빨간 판) */
+  /** 05 선택지: 화살촉 막대 (고른 것은 청록으로 칠함) */
   choice(c, W, H, { n, text, on }) {
-    figBox(c, 2, 2, W - 4, H - 4, { r: 3, fill: on ? FIG.redBg : FIG.bg, line: on ? null : FIG.line });
-    if (on) { c.fillStyle = FIG.red; c.fillRect(2, 2, W * 0.025, H - 4); }
-    figText(c, `${String(n).padStart(2, '0')}  ${text}`, W * 0.08, H / 2, H * 0.36, { align: 'left', max: W * 0.86 });
+    const tip = H * 0.5;
+    c.beginPath(); c.moveTo(2, 2); c.lineTo(W - tip - 2, 2); c.lineTo(W - 2, H / 2); c.lineTo(W - tip - 2, H - 2); c.lineTo(2, H - 2); c.closePath();
+    c.fillStyle = on ? FIG.cyan : FIG.bg; c.fill();
+    if (!on) { c.strokeStyle = 'rgba(233,226,211,.3)'; c.lineWidth = 2; c.stroke(); }
+    figText(c, String(n).padStart(2, '0'), W * 0.05, H * 0.53, H * 0.24, { face: 'en', align: 'left', color: on ? '#0b0a09' : FIG.cyan });
+    figText(c, text, W * 0.16, H * 0.52, H * 0.34, { align: 'left', bold: true, color: on ? '#0b0a09' : FIG.text, max: W * 0.7 });
   },
 };
-function phoneIcon(c, x, y, s, color) {
-  c.save(); c.translate(x, y); c.scale(s / 24, s / 24); c.strokeStyle = color; c.lineWidth = 2.2; c.lineJoin = 'round';
-  c.stroke(new Path2D('M-9 -8c0 9 8 17 17 17l3-4-5-3-2 2c-3-1-7-5-8-8l2-2-3-5z')); c.restore();
-}
-function gunIcon(c, x, y, s, color) {                  // 옆에서 본 권총 실루엣
-  c.save(); c.translate(x, y); c.scale(s / 40, s / 40); c.fillStyle = color;
-  c.fill(new Path2D('M-32 -16H24V-3H10L15 20H2L-2 -3H-8C-8 4-12 6-18 6V2C-15 2-14 0-14 -3H-32Z')); c.restore();
-}
 
-/** 전화 왔을 때 판 (팀 Figma 「상태창 2~4」, 12/7 — 예전 주은 call.svg 대신). setCall({type, code, left}), 조작 글자 VR [GRIP] / 노트북 [E] */
+/** 전화 왔을 때 판 (팀 Figma 「UI 디자인 수정용 › 03 전화」). setCall({type, code, left}), 조작 글자 VR [GRIP] / 노트북 [E] */
 export function makeCallPanel(width) {
-  const mesh = makePanel(width, width / 2.22, 1024);
+  const mesh = makePanel(width, width / 2.1, 1024);
   let key = '[GRIP]', call = null, total = 10;
   const draw = () => call && mesh.userData.paint(['call', call.type, call.code, Math.ceil(call.left * 4), key], (c, W, H) =>
     CARD.call(c, W, H, { kind: call.type === 'sale' ? '거래품 수령' : '총기 조립', code: call.code, left: call.left, total, key }));
@@ -323,7 +366,7 @@ export function makeEscapePanel(width) {
 export function makeRepairedPanel(width) {
   let who = '';
   const mesh = makeBanner(width, (c, W, H, k) => {
-    const r = 5 * k;
+    const r = 0;
     c.fillStyle = REPAIRED.bg;
     c.beginPath(); c.roundRect(0, 0, W, H, r); c.fill();
     const g = c.createLinearGradient(0, 0, 0, H);                  // 안쪽 그림자(Figma inner shadow)

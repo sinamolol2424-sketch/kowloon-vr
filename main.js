@@ -38,6 +38,10 @@ if (HEADSET && HQ) renderer.xr.setFramebufferScaleFactor(1.25);
 renderer.xr.setFoveation(HEADSET ? (HQ ? 0.25 : 0.6) : 0);   // 0 = 가장자리도 흐리게 하지 않음 (에뮬레이터·PC)
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
+// 시작 화면 메뉴 02 VR로 들어가기 · 03 조작법 (12/7 팀 Figma 「01 시작 화면」)
+navigator.xr?.isSessionSupported('immersive-vr').then(ok => { if (ok) { $('vr').classList.remove('off'); $('vrnote').textContent = '헤드셋에서 바로'; } else $('vrnote').textContent = '이 기기는 VR 안 됨'; }).catch(() => {});
+$('vr').onclick = () => { if (!$('vr').classList.contains('off')) document.getElementById('VRButton')?.click(); };
+$('howtoBtn').onclick = () => { $('howto').hidden = !$('howto').hidden; };
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0a09);
@@ -121,7 +125,7 @@ async function load() {
   floor = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   floor.updateMatrixWorld();
 
-  const progress = e => { $('load').textContent = `불러오는 중… ${e.total ? Math.round(e.loaded / e.total * 100) : 0}% (${HQ ? '고화질' : '가볍게'})`; };
+  const progress = e => { const k = e.total ? Math.round(e.loaded / e.total * 100) : 0; $('load').textContent = `건물 불러오는 중 · ${k}%`; $('loadbar').style.width = `${k * 0.95}%`; };
   // GitHub 웹 업로드는 한 파일 25MB 까지라 건물을 shop.glb.part1·part2 로 나눠 올린다. 조각이 있으면 이어 붙여 읽고, 없으면 shop.glb 하나
   async function loadShop() {
     const parts = [];
@@ -258,7 +262,7 @@ async function load() {
   rig.position.fromArray(map.spawn);
   settle();
   yaw = Math.PI / 2;
-  $('load').textContent = '준비됐어요';
+  $('load').textContent = '준비됐어요'; $('loadbar').style.width = '100%';
   $('play').disabled = false;
 }
 
@@ -895,7 +899,13 @@ camera.add(overPanel);
 function drawStatus() {
   const money = won(game.money);
   wrist.userData.set([{ text: money, size: 62, bold: true }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 36, color: '#28f1f1' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 24, color: '#8f8169' }]);
-  { const st = $('status'); st.textContent = `${money}${guns?.owned ? `  ·  권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}  ·  조직 신뢰도 ${game.trust}  ·  경고 ${game.warnings}/3  ·  경찰 ${police.name} (의심도 ${police.suspicion})${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}`; const td = document.createElement('div'); td.style.color = '#28f1f1'; td.textContent = game.todo(); if (td.textContent) st.append(td); }
+  { const st = $('status'), el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };   // 06 오른쪽 위 상태
+    const info = el('info', `조직 신뢰 ${game.trust}   ·   경고 ${game.warnings}/3${guns?.owned ? `   ·   권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}`);
+    const cop = el('cop', ''); cop.append(el('en', 'POLICE'), ...[1, 2, 3].map(i => el(i <= police.phase ? 'seg on' : 'seg', '')));
+    const phase = el('phase', `${police.name} · 의심도 ${police.suspicion}${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}`);
+    if (police.phase > 0) phase.classList.add('bad');
+    const key = [money, info.textContent, police.phase, phase.textContent, game.todo()].join('|');
+    if (st.dataset.key !== key) { st.dataset.key = key; st.replaceChildren(el('money', money), info, cop, phase); if (game.todo()) st.append(el('todo', game.todo())); } }
   const lost = game.over?.title === '게임 오버';
   if (lost) gameOverPanel.userData.show({ text: game.over.text, money, sold: game.sold, key: renderer.xr.isPresenting ? 'TRIGGER' : '[R]' });
   else if (gameOverPanel.visible) gameOverPanel.userData.hide();
@@ -1157,9 +1167,8 @@ renderer.setAnimationLoop(() => {
         tryMove(v.x, v.z);
       }
       { const h = $('hint'), t = toastLeft > 0 ? toastText : hintText(), kind = toastLeft > 0 ? toastKind : 'normal';   // 팀 Figma: 좋은 일은 청록, 나쁜 일은 빨강 테두리
-        if (h.textContent !== t) h.textContent = t;
-        const glow = { good: '#28f1f1', bad: '#ff3b30' }[kind];
-        h.style.borderColor = glow ?? ''; h.style.boxShadow = glow ? `0 0 14px ${glow}` : ''; h.style.color = glow ?? ''; }
+        if (h.dataset.text !== t) { h.dataset.text = t; h.replaceChildren(...String(t).split(/'([^']+)'/).map((p, i) => { if (!(i % 2)) return p; const b = document.createElement('b'); b.textContent = p; return b; }).filter(p => p !== '')); }   // '…' 안은 청록
+        h.dataset.kind = kind; }                     // UI 규칙: 왼쪽 띠 — 좋은 일 청록, 나쁜 일 빨강 (index.html)
     }
     tickPortals();
     $('where').textContent = placeName(rig.position);
