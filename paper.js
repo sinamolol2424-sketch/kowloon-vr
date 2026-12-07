@@ -165,8 +165,9 @@ export function drawNewspaper(c, d, k) {
   const st = L.stats;
   for (const key of ['made', 'sold', 'money', 'time']) block(c, s[key], { x: st[key][0], y: st[key][1], a: st.a, size: st.size, weight: st.weight });
   // 아래 안내 띠 (신문 밖)
-  c.fillStyle = 'rgba(20,14,8,.88)'; c.fillRect(W * 0.12, H + 12, W * 0.76, bar - 24);
-  c.fillStyle = '#ffd79a'; c.textAlign = 'center'; c.font = `700 52px ${FONT}`;
+  c.fillStyle = 'rgba(12,11,10,.92)'; c.fillRect(W * 0.12, H + 12, W * 0.76, bar - 24);     // UI 규칙: 검은 판 + 청록 왼쪽 띠
+  c.fillStyle = '#28f1f1'; c.fillRect(W * 0.12, H + 12, 14, bar - 24);
+  c.fillStyle = '#f1ebdf'; c.textAlign = 'center'; c.font = `700 52px ${FONT}`;
   c.fillText(PAPER.again, W / 2, H + bar / 2 + 18);
   return s;
 }

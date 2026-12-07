@@ -39,7 +39,7 @@ renderer.xr.setFoveation(HEADSET ? (HQ ? 0.25 : 0.6) : 0);   // 0 = 가장자리
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 // 시작 화면 메뉴 02 VR로 들어가기 · 03 조작법 (12/7 팀 Figma 「01 시작 화면」)
-navigator.xr?.isSessionSupported('immersive-vr').then(ok => { if (ok) { $('vr').classList.remove('off'); $('vrnote').textContent = '헤드셋에서 바로'; } else $('vrnote').textContent = '이 기기는 VR 안 됨'; }).catch(() => {});
+navigator.xr?.isSessionSupported('immersive-vr').then(ok => { if (ok) { $('vr').classList.remove('off'); $('vrnote').textContent = '헤드셋에서 바로'; } else { $('vrnote').textContent = '이 기기는 VR 안 됨'; document.getElementById('VRButton')?.classList.add('off'); } }).catch(() => {});
 $('vr').onclick = () => { if (!$('vr').classList.contains('off')) document.getElementById('VRButton')?.click(); };
 $('howtoBtn').onclick = () => { $('howto').hidden = !$('howto').hidden; };
 

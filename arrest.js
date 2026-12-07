@@ -1,7 +1,7 @@
 // 경찰에게 붙잡혔을 때: 경찰이 달려들어 손전등을 비추며 멱살을 잡는다 → 3.5초 버둥거려 뿌리칠 기회(한 판에 한 번)
 // → 내 두 손이 앞으로 끌려 나오고 수갑이 하나씩 철컥 → 밀쳐짐 → 암전 → 플래시 → 다음 날 신문
 import * as THREE from 'three';
-import { sound } from './ui.js';
+import { sound, figBox, figText, FIG } from './ui.js';
 import { makeHand } from './hands.js';
 import { loadPaper, drawNewspaper, PAPER_SIZE } from './paper.js';
 
@@ -390,15 +390,14 @@ export class Arrest {
   drawStruggle() {
     const c = this.barCanvas.getContext('2d'), W = 1024, H = 220, k = Math.min(1, this.n / ARREST.presses), left = Math.max(0, ARREST.struggle - this.t);
     c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(40,6,4,.72)'; c.beginPath(); c.roundRect(0, 0, W, H, 26); c.fill();
-    c.textAlign = 'center'; c.fillStyle = '#fff0e0';
-    c.font = `bold 56px ${FONT}`; c.fillText('버둥거려라!', W / 2, 66);
-    c.font = `500 32px ${FONT}`; c.fillStyle = '#ffd0c0';
-    c.fillText(this.xr() ? '그립·방아쇠 연타 (에뮬레이터: F·Space)' : 'E 또는 클릭 연타', W / 2, 112);
-    c.fillStyle = '#3a1410'; c.fillRect(110, 140, 700, 46);
-    c.fillStyle = k >= 1 ? '#9dff8a' : '#ffb84d'; c.fillRect(110, 140, 700 * k, 46);
-    c.strokeStyle = '#fff0e0'; c.lineWidth = 4; c.strokeRect(110, 140, 700, 46);
-    c.fillStyle = '#fff0e0'; c.font = `bold 40px ${FONT}`; c.textAlign = 'left'; c.fillText(`${left.toFixed(1)}초`, 840, 178);
+    figBox(c, 4, 4, W - 8, H - 8, { fill: 'rgba(70,10,8,.9)', glow: FIG.red, lw: 4 });          // UI 규칙: 위험 = 빨강 꺾쇠
+    c.fillStyle = FIG.red; c.fillRect(4, 4, 12, H - 8);
+    figText(c, 'STRUGGLE', 44, 46, 26, { face: 'en', align: 'left', color: FIG.red, spacing: 0.25 });
+    figText(c, '버둥거려라!', 44, 92, 50, { bold: true, align: 'left' });
+    figText(c, this.xr() ? '그립·방아쇠 연타 (에뮬레이터: F·Space)' : 'E 또는 클릭 연타', W - 44, 92, 30, { align: 'right', color: FIG.dim, max: 520 });
+    figText(c, `00:${String(Math.ceil(left)).padStart(2, '0')}`, W - 44, 46, 34, { face: 'en', align: 'right', color: FIG.text });
+    const segs = 12, gap = 8, sw = (W - 88 - gap * (segs - 1)) / segs, on = Math.round(k * segs);
+    for (let i = 0; i < segs; i++) { c.fillStyle = i < on ? (k >= 1 ? FIG.cyan : FIG.text) : FIG.track; c.fillRect(44 + i * (sw + gap), 140, sw, 40); }
     this.barTex.needsUpdate = true;
   }
 

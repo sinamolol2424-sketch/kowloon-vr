@@ -81,7 +81,7 @@
     #start { --u: 1.9vw; } .sign, .topline span:last-child { display: none; } .howto { left: calc(var(--u) * 7.3); top: auto; bottom: calc(var(--u) * 14); width: auto; right: calc(var(--u) * 7.3); }
     .loading { left: calc(var(--u) * 7.3); right: auto; } .keyline { display: none; }
   }
-  #start:not([hidden]) ~ #VRButton { display: none !important; }
+  #start:not([hidden]) ~ #VRButton, #VRButton.off { display: none !important; }   /* VR 이 안 되는 기기(노트북)에서는 아예 숨김 */
   #VRButton { border: 1px solid var(--cyan) !important; border-radius: 0 !important; color: var(--cyan) !important; background: var(--panel) !important; font-family: var(--en) !important; letter-spacing: .15em; opacity: 1 !important; }
 
   /* ---------- 게임 화면 (PC) ---------- */
