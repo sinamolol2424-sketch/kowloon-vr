@@ -63,6 +63,9 @@ export class Ledger {
     this.faces = new Image();
     this.faces.onload = () => { this.key = ''; };
     this.faces.src = 'assets/ui/faces.webp';
+    this.org = new Image();
+    this.org.onload = () => { this.key = ''; };
+    this.org.src = 'assets/ui/face_org.webp';   // 조직 얼굴 (12/9 팀 Figma)
     this.hand = null; this.viewing = false; this.key = '';
     this.putBack();
   }
@@ -141,7 +144,7 @@ export class Ledger {
   }
   /** 펼친 두 쪽 그리기 (바뀐 게 있을 때만) */
   paint() {
-    const vals = this.values(), key = vals.join(',') + this.faces.complete;
+    const vals = this.values(), key = vals.join(',') + this.faces.complete + this.org.complete;
     if (key === this.key) return;
     this.key = key;
     const c = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height, half = W / 2;
@@ -171,10 +174,12 @@ export class Ledger {
       c.save(); c.translate(fx, y); c.rotate(((n * 37) % 7 - 3) * 0.015);
       c.fillStyle = '#fbf7ee'; c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 10; c.fillRect(-r - 14, -r - 14, r * 2 + 28, r * 2 + 40); c.shadowColor = 'transparent';
       const fi = TRUST.faces.indexOf(id);
-      if (fi >= 0 && this.faces.complete && this.faces.naturalWidth) {
+      const org = id === 'org' && this.org.complete && this.org.naturalWidth;
+      if (org || fi >= 0 && this.faces.complete && this.faces.naturalWidth) {
         c.beginPath(); c.rect(-r, -r, r * 2, r * 2); c.clip();
         c.fillStyle = '#cfc6b6'; c.fillRect(-r, -r, r * 2, r * 2);
-        c.drawImage(this.faces, fi * 96, 0, 96, 96, -r, -r, r * 2, r * 2);
+        if (org) c.drawImage(this.org, -r, -r, r * 2, r * 2);
+        else c.drawImage(this.faces, fi * 96, 0, 96, 96, -r, -r, r * 2, r * 2);
       } else { c.fillStyle = RED; c.fillRect(-r, -r, r * 2, r * 2); c.font = `900 120px ${SEAL}`; c.fillStyle = '#f3e6cf'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('組', 0, 6); }
       c.restore();
       // 이름 · 신뢰도 막대(잉크) · 숫자
