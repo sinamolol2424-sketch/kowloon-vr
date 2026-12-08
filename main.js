@@ -14,6 +14,7 @@ import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
 import { PoliceAlarm } from './alarm.js';
+import { TrustPanel } from './trust.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
@@ -284,7 +285,8 @@ async function load() {
   help = new RaidHelp({ scene, nav, police, repair, routes, models: people, say, feet, eye: () => camera.getWorldPosition(new THREE.Vector3()) });
   police.help = help;
   guide = new Guide({
-    scene, map, game, police, repair, routes, bench, feet, settings, stairs: police.stairs,
+    scene, map, game, police, repair, routes, bench, feet, settings, solid, stairs: police.stairs,
+    look: () => camera.getWorldDirection(new THREE.Vector3()),
     eye: () => camera.getWorldPosition(new THREE.Vector3()), vr: () => renderer.xr.isPresenting,
     held: () => held ?? hands.find(h => h.held)?.held,
     loose: kind => grabbables.find(g => g.userData.kind === kind && g.parent === scene),
@@ -609,7 +611,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'Space' && guns.hand) { e.preventDefault(); guns.fire(guns.hand); }
 });
-addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyQ' && !e.repeat && guns && !renderer.xr.isPresenting) guns.pcToggle(!held && !heldPart); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
+addEventListener('keydown', e => { keys.add(e.code); if ((e.code === 'KeyE' && !renderer.xr.isPresenting || e.code === 'KeyF' && renderer.xr.isPresenting) && !e.repeat) toggleHeld(); if (e.code === 'KeyR' && game?.over) restart(); if (/^Digit[123]$/.test(e.code)) street?.choose(+e.code[5] - 1); if (e.code === 'KeyG') police?.bribe(); if (e.code === 'KeyB' && !e.repeat && started && !intro.active && !game?.over) trustPanel.toggle(); if (e.code === 'KeyQ' && !e.repeat && guns && !renderer.xr.isPresenting) guns.pcToggle(!held && !heldPart); if (e.code === 'KeyC' && !e.repeat && renderer.xr.isPresenting) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); } if (e.code === 'KeyP' && !game?.over && !e.repeat) police?.set(police.phase + 1); if (e.code === 'KeyY' && game?.call && rig.position.y > 20) game.answer(); });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) { clickedAt = performance.now(); if (!arrest?.active && guns?.heldGun() && guns.fire()) return; toggleHeld(); } });
 addEventListener('mouseup', e => { if (e.button === 0 && heldPart && document.pointerLockElement === renderer.domElement && performance.now() - clickedAt > 260) toggleHeld(); });   // 누른 채 끌어 놓기
@@ -914,6 +916,7 @@ const intro = new Intro(camera);                  // 오프닝 (1984 九龍城�
 const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 이름표
 const posters = new Posters(scene, camera);       // 골목 벽보 (가까이서 보면 뜻)
 let started = false, lastPlace = '';
+const trustPanel = new TrustPanel({ camera, get repair() { return repair; }, get game() { return game; }, vr: () => renderer.xr.isPresenting });   // 이웃 신뢰도 창 (B / 오른손 A, 12/9)
 const policeAlarm = new PoliceAlarm(camera);      // 경찰 인근 도달 경고 (팀 Figma, 12/9)
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
@@ -1088,8 +1091,8 @@ function tickVR(dt) {
     const duck = h.source?.gamepad?.buttons?.[5]?.pressed || h.source?.gamepad?.buttons?.[3]?.pressed;   // B·Y 또는 스틱 누르기 = 수그리기
     if (duck && !h.duck) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); }
     h.duck = duck;
-    const a = h.source?.gamepad?.buttons?.[4]?.pressed && h.source.handedness === 'right';      // 오른손 A = 경찰 매수
-    if (a && !h.a) police?.bribe();
+    const a = h.source?.gamepad?.buttons?.[4]?.pressed && h.source.handedness === 'right';      // 오른손 A = 급습 중엔 경찰 매수, 평소엔 이웃 신뢰도 창
+    if (a && !h.a) { if (police?.raid) police.bribe(); else if (started && !intro.active && !game?.over) trustPanel.toggle(); }
     h.a = a;
     if (h.source?.handedness === 'left' && panel.open) { panel.stick(x, y); h.target = null; continue; }
     if (h.source?.handedness === 'right') {
@@ -1212,6 +1215,8 @@ renderer.setAnimationLoop(() => {
   if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
   if (!escaped && escapePanel.visible) escapePanel.userData.hide();
   if (game?.over || arrest?.active) raidPanel.userData.hide();
+  if (game?.over || arrest?.active || intro.active || police?.raid) trustPanel.close();
+  trustPanel.tick();
   policeAlarm.tick(dt, feet(), police?.cops, !started || intro.active || !!game?.over || !!arrest?.active || !!police?.raid, renderer.xr.isPresenting);
   if (map && floor && guide) {
     arrest?.tick(dt);

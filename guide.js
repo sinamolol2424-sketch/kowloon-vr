@@ -32,11 +32,24 @@ export class Guide {
   showBoard() {
     if (this.closed || !this.settings.guide) return;
     const vr = this.vr();
-    const keys = vr ? ['왼쪽 스틱 걷기 · 오른쪽 스틱 돌기', '방아쇠로 바닥을 가리켜 순간이동', '그립 = 집기 · 다시 누르면 놓기', '왼손 X = 설정 · 손목 = 지금 할 일'] : ['WASD 걷기 · 마우스 둘러보기', 'E 또는 클릭 = 집기 · 다시 누르면 놓기', '오른쪽 위 = 지금 할 일'];
+    const keys = vr ? ['왼쪽 스틱 걷기 · 오른쪽 스틱 돌기', '방아쇠로 바닥을 가리켜 순간이동', '그립 = 집기 · 다시 누르면 놓기', '왼손 X = 설정 · 오른손 A = 이웃 신뢰도'] : ['WASD 걷기 · 마우스 둘러보기', 'E 또는 클릭 = 집기 · 다시 누르면 놓기', 'B = 이웃 신뢰도 · 오른쪽 위 = 지금 할 일'];
     this.board.userData.paint(['guide', vr], (c, W, H) => CARD.guide(c, W, H, { title: '구룡성채 수리점', keys,
       steps: ['이웃이 맡긴 물건을 수리 작업대에서 고치세요', '전화가 울리면 수화기를 집으세요', '부품 가방을 지하에서 총으로 조립하세요'], warn: '경찰이 보이면 총과 가방을 숨기세요' }));
-    const eye = this.eye(), me = this.feet();
-    this.board.position.set(me.x - 1.9, eye.y - 0.05, me.z);
+    // 바라보는 방향 앞 1.7 m (12/9: 예전엔 늘 서쪽 1.9 m 라 벽에 박히곤 했음). 벽이 더 가까우면 벽 앞 0.3 m 까지 당긴다
+    const eye = this.eye(), dir = (this.look?.() ?? new THREE.Vector3(0, 0, -1)).setY(0);
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1);
+    dir.normalize();
+    let d = 1.7;
+    if (this.solid) {
+      for (const side of [0, -0.6, 0.6]) {          // 판 가운데·양 끝 쪽으로 쏴서 가장 가까운 벽
+        const ray = new THREE.Raycaster(eye, dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), side * 0.45), 0, 2.2);
+        const hit = ray.intersectObject(this.solid, true)[0];
+        if (hit) d = Math.min(d, hit.distance - 0.3);
+      }
+    }
+    d = Math.max(0.75, d);
+    this.board.position.copy(eye).addScaledVector(dir, d).y -= 0.05;
+    this.board.scale.setScalar(Math.min(1, d / 1.7) * 0.85 + 0.15);   // 가까이 놓이면 조금 작게
     this.board.lookAt(eye.x, this.board.position.y, eye.z);
     this.board.visible = true;
     this.left = 25;
@@ -70,7 +83,7 @@ export class Guide {
     return null;
   }
   tick(dt) {
-    if (this.board.visible) { this.left -= dt; if (this.left <= 0 || this.game.customers.length || this.game.pending.length) this.hideBoard(); }
+    if (this.board.visible) { this.left -= dt; if (this.left <= 0 || this.police.raid || this.game.over || this.game.customers.length || this.game.pending.length) this.hideBoard(); }
     const t = this.settings.guide ? this.target() : null;
     this.arrow.visible = this.label.visible = !!t;
     if (!t) return;
