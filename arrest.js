@@ -6,7 +6,7 @@ import { makeHand } from './hands.js';
 import { loadPaper, drawNewspaper, PAPER_SIZE } from './paper.js';
 
 export const CUFF = { scale: 0.053, ring: 0.2, chainLen: 1.37, wrist: 0.07, up: 0.035, lock: 1.0, tilt: 0 };   // 수갑 모델 크기(모델 단위 → m), 고리 높이 보정, 사슬 길이, 주먹에서 손목까지(m), 팔뚝 가운데 높이(m), 자물쇠 위치, 기울기
-export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78, paperSpin: 1.0, paperTurns: 1, copHandScale: 0.9, copHandRot: [0, Math.PI, 0] };   // paperSpin = 신문이 빙글 돌며 날아오는 시간(초), paperTurns = 도는 바퀴 수 (12/8 팀)   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
+export const ARREST = { struggle: 3.5, presses: 12, grab: 0.9, cuff: 3.2, reach: 1.0, paperDist: 0.78, paperHi: 1.5, paperSpin: 1.0, paperTurns: 1, copHandScale: 0.9, copHandRot: [0, Math.PI, 0] };   // paperSpin = 신문이 빙글 돌며 날아오는 시간(초), paperTurns = 도는 바퀴 수 (12/8 팀)   // paperDist = 신문까지 거리(m, 가까울수록 크게 보임)
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const ease = t => 1 - Math.pow(1 - THREE.MathUtils.clamp(t, 0, 1), 3);
@@ -153,6 +153,7 @@ export class Arrest {
   }
 
   reset() {
+    if (this.board.parent !== this.camera) { this.camera.add(this.board); this.board.position.set(0, -0.03, -ARREST.paperDist); this.board.rotation.set(0, 0, 0); }
     this.state = null; this.used = false; this.board.visible = false; this.bar.visible = false;
     this.flash.material.opacity = 0; this.flash.material.color.set(0xffffff);
     this.fx.visible = false; this.torch.visible = false;
@@ -166,9 +167,18 @@ export class Arrest {
   showPaper(draw) {
     this.reset();
     this.state = 'paper'; this.t = 0; this.text = '';
-    draw(this.canvas.getContext('2d'));
+    draw(this.paperCtx());
     this.tex.needsUpdate = true;
     this.board.visible = true;
+  }
+  /** 신문 캔버스: 글자가 흐려서 ARREST.paperHi 배로 그림 (VR 은 신문에 고개를 가까이 대면 더 또렷하게) */
+  paperCtx() {
+    const k = ARREST.paperHi;
+    const w = Math.round(PAPER_SIZE.w * k), h = Math.round((PAPER_SIZE.h + PAPER_SIZE.bar) * k);
+    if (this.canvas.width !== w) { this.canvas.width = w; this.canvas.height = h; this.tex.dispose(); }
+    const c = this.canvas.getContext('2d');
+    c.setTransform(k, 0, 0, k, 0, 0);
+    return c;
   }
   get paper() { return this.state === 'paper'; }
 
@@ -322,6 +332,7 @@ export class Arrest {
   /** 수갑: 0~0.5 두 손이 끌려 나옴 → 1.0 왼쪽 철컥 → 1.6 오른쪽 철컥 → 2.2 밀쳐짐 → 2.7~ 암전 */
   /** 신문 거리: VR 은 눈앞 paperDist, PC 는 창 비율에 맞춰 신문 전체가 화면의 92% 안에 꽉 차게 */
   fitPaper() {
+    if (this.board.parent !== this.camera) return;   // VR: 다 날아온 신문은 공중에 놓여 있다 (고개를 가까이 대고 읽기)
     const p = this.board.geometry.parameters, cam = this.camera;
     let d = ARREST.paperDist;
     if (!this.xr() && cam.isPerspectiveCamera) {
@@ -333,6 +344,7 @@ export class Arrest {
     this.board.position.z = -d - (1 - a) * 2.5;
     this.board.rotation.z = (1 - a) * Math.PI * 2 * ARREST.paperTurns;
     this.board.scale.setScalar(0.15 + 0.85 * a);
+    if (this.xr() && a >= 1) this.scene.attach(this.board);   // VR: 머리에 붙어 있으면 다가가 읽을 수 없어서, 멈춘 자리에 내려놓음
   }
   tickCuff() {
     const t = this.t;
@@ -421,7 +433,7 @@ export class Arrest {
 
   /** 팀 디자인 신문 (paper.js). 이미지·글꼴이 아직 안 읽혔으면 다 읽힌 뒤 다시 그린다 */
   drawPaper() {
-    const g = this.game, c = this.canvas.getContext('2d');
+    const g = this.game, c = this.paperCtx();
     const d = { reason: this.text, shots: this.police.shots ?? 0, made: g.made ?? 0, sold: g.sold ?? 0, money: g.money ?? 0,
       time: g.time ?? 0, trust: this.repair?.trust ?? {}, place: this.place?.() ?? '', again: this.again?.() };
     this.story = drawNewspaper(c, d, this.kit);

@@ -131,7 +131,8 @@ function bakedMaterial(m, mesh) {
 // 12/9 팀: 음식점 뒷문 밖 8번 뒷골목의 쓰레기봉투·상자·에어컨·화분·종이 더미가 길을 막음 → 지우고 골목 바닥을 메움
 const CUT = [
   { mesh: /^z7_metal_tool_chest$/, min: [-1.05, 21.5, -6.1], max: [-0.27, 22.4, -5.48], floor: [-0.66, -5.79], half: [0.45, 0.36] },
-  { mesh: /^z7_(AC_Unit|Cardboard|Plant|Plastic_Red|TrashBag|Paint_Cream)$/, min: [5.0, 21.5, -20.62], max: [7.65, 22.8, -18.6], floor: [6.3, -19.6], half: [1.05, 0.8] },
+  { mesh: /^z7_(AC_Unit|Cardboard|Plant|Plastic_Red|TrashBag|Paint_Cream)$/, min: [5.0, 21.5, -20.62], max: [7.65, 22.8, -17.95], floor: [6.3, -19.6], half: [1.05, 0.8] },
+  { mesh: /^z7_aiStandardSurface(3|5|6|7|8|9|10|1001)$/, min: [6.05, 21.5, -21.45], max: [7.1, 22.4, -20.45], floor: [6.55, -20.95], half: [0.6, 0.55] },   // 골목 끝 바닥 에어컨 실외기 (12/9: 끼임)
   { mesh: /^z7_metal_toolbox$/, min: [-13.1, 21.5, -14.78], max: [-12.3, 22.1, -14.13], floor: [-12.7, -14.45], half: [0.45, 0.38] },   // 고물상 창고 바닥 공구통 (은닉처 가는 길)
   { mesh: /^z7_door_6_Door_Dark$/, min: [4.3, 21.5, -21.7], max: [5.75, 23.6, -20.5], floor: [4.78, -21.75], along: [-0.65, -1.7], half: [1.0, 0.42] },   // 골목 끝 문 → 그 너머 사다리까지
 ];
