@@ -60,11 +60,11 @@ export class PoliceAlarm {
     const c = this.c, W = this.canvas.width, H = 1080;
     c.clearRect(0, 0, W, H);
     // 가장자리 빨간 빛 (Figma: 안쪽 그림자 250 + 네 변 그라데이션 30%)
-    const edge = (x0, y0, x1, y1, rx, ry, rw, rh) => { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(255,13,0,0)'); g.addColorStop(1, 'rgba(255,13,0,0.42)'); c.fillStyle = g; c.fillRect(rx, ry, rw, rh); };
-    const e = vr ? 0.34 : 0.24;
+    const edge = (x0, y0, x1, y1, rx, ry, rw, rh) => { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(255,13,0,0)'); g.addColorStop(1, 'rgba(255,13,0,0.2)'); c.fillStyle = g; c.fillRect(rx, ry, rw, rh); };
+    const e = vr ? 0.28 : 0.18;          // 12/9 팀: 너무 빨감 → 가장자리만 옅게
     edge(0, H * e, 0, 0, 0, 0, W, H * e); edge(0, H * (1 - e), 0, H, 0, H * (1 - e), W, H * e);
     edge(W * e * 0.6, 0, 0, 0, 0, 0, W * e * 0.6, H); edge(W * (1 - e * 0.6), 0, W, 0, W * (1 - e * 0.6), 0, W * e * 0.6, H);
-    c.save(); c.shadowColor = RED; c.shadowBlur = 120; c.strokeStyle = 'rgba(255,13,0,0.8)'; c.lineWidth = 60; c.strokeRect(-30, -30, W + 60, H + 60); c.restore();
+    c.save(); c.shadowColor = RED; c.shadowBlur = 90; c.strokeStyle = 'rgba(255,13,0,0.35)'; c.lineWidth = 40; c.strokeRect(-30, -30, W + 60, H + 60); c.restore();
     // 흐르는 문구
     const marquee = (y, size, speed) => {          // 한 묶음 = 굵은 흰 문구 + 흐린 영어, 왼쪽으로 흐른다
       c.font = `400 ${size}px "Black Ops One", "Black Han Sans", Impact, sans-serif`;
