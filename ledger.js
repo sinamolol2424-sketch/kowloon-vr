@@ -1,13 +1,17 @@
 // 이웃 장부 (12/9 팀: "카운터에 노트를 두고 그걸 확인") — 수리점 카운터 위의 낡은 장부.
-// VR: 그립으로 집으면 손 위에서 펼쳐지고(늘 내 얼굴 쪽을 봄), 놓으면 카운터로 돌아가 덮인다.
-// 키보드(에뮬레이터 F · PC E): 장부를 바라보고 누르면 눈앞에 펼쳐지고, 다시 누르면 닫힘.
+// 평소엔 카운터 위에 펼쳐진 채 비스듬히 놓여 있어 그냥 내려다봐도 읽힌다 (12/9 팀: "그냥 펼쳐지기도 해야").
+// VR: 그립으로 집으면 손 위로 들어 올려 얼굴 쪽을 봄, 놓으면 카운터로 돌아감.
+// 키보드(에뮬레이터 F · PC E): 장부 가까이(1.8 m)에서 그쪽을 보고 누르면 눈앞에 크게, 다시 누르면 제자리.
 // 펼친 면 = 팀 Figma 「신뢰도 UI」 배치를 종이 장부로: 왼쪽 3명 · 오른쪽 2명 + 조직. 얼굴은 assets/ui/faces.webp.
 import * as THREE from 'three';
 import { TRUST } from './trust.js';
 
 export const LEDGER = {
-  spot: [-0.5, 22.6, -7.36],    // 카운터 윗면 빈자리 (전화기 반대쪽 끝, 파이프 램프를 피해 안쪽으로)
-  yaw: 90,                       // 덮인 장부가 놓인 방향 (도)
+  spot: [-0.62, 22.6, -8.4],    // 카운터 윗면 빈자리 (금전등록기·전화기와 부품 가방 사이 — 파이프 램프에 안 가림)
+  rest: 0.85,                    // 놓여 있을 때 크기 (들면 1)
+  yaw: -90,                      // 글 위쪽이 +X(가게 안쪽) → 카운터 앞(서쪽)에 선 사람이 바로 읽음
+  lean: 0.3,                     // 놓인 장부 위쪽을 들어 올린 각 (rad, 독서대처럼)
+  near: 1.8, look: 35,           // 키보드로 펼칠 수 있는 거리(m)·시선 각(도)
   size: [0.22, 0.3],            // 한 쪽 크기 (m) — 펼치면 0.44 × 0.3
   thick: 0.035,
   grab: 0.32,                    // 그립이 이 거리 안이면 집힘
@@ -84,13 +88,15 @@ export class Ledger {
     this.hand = null; this.viewing = false;
     this.env.scene.attach(this.root);
     this.root.position.fromArray(LEDGER.spot);
-    this.root.rotation.set(0, THREE.MathUtils.degToRad(LEDGER.yaw), 0);
-    this.closed.visible = true; this.opened.visible = false;
+    this.root.scale.setScalar(LEDGER.rest);
+    this.root.position.y += LEDGER.rest * LEDGER.size[1] / 2 * Math.sin(LEDGER.lean) + 0.012;   // 아래 모서리가 카운터에 닿게
+    this.root.rotation.set(-Math.PI / 2 + LEDGER.lean, THREE.MathUtils.degToRad(LEDGER.yaw), 0, 'YXZ');
+    this.open();                                        // 덮지 않고 펼친 채로 둔다
   }
-  open() { this.closed.visible = false; this.opened.visible = true; this.key = ''; this.paint(); }
+  open() { this.closed.visible = false; this.opened.visible = true; this.paint(); }
   /** VR 그립: 손 가까이면 집는다 */
   grab(hand, grip, p) {
-    if (this.hand || !this.closed.visible || new THREE.Box3().setFromObject(this.closed).distanceToPoint(p) > LEDGER.grab) return false;
+    if (this.busy || new THREE.Box3().setFromObject(this.opened).distanceToPoint(p) > LEDGER.grab) return false;
     this.viewing = false;
     this.hand = hand; this.grip = grip;
     this.open();
@@ -100,9 +106,12 @@ export class Ledger {
   /** 키보드(F·E): 바라보는 장부를 눈앞에 펼침 / 닫음 */
   aimedBy(ray) {
     if (this.hand) return false;
-    const box = new THREE.Box3().setFromObject(this.closed).expandByScalar(0.06);
+    const box = new THREE.Box3().setFromObject(this.opened).expandByScalar(0.06);
     const hit = ray.intersectBox(box, new THREE.Vector3());
-    return !!hit && hit.distanceTo(ray.origin) < 2.6;
+    if (hit && hit.distanceTo(ray.origin) < 2.6) return true;
+    // 정확히 겨누지 않아도: 가까이 서서 대략 그쪽을 보고 있으면 (에뮬레이터는 손 방향 맞추기가 어려움)
+    const cam = this.env.camera, eye = cam.getWorldPosition(new THREE.Vector3()), to = box.getCenter(new THREE.Vector3()).sub(eye);
+    return to.length() < LEDGER.near && to.normalize().angleTo(cam.getWorldDirection(new THREE.Vector3())) < THREE.MathUtils.degToRad(LEDGER.look);
   }
   toggleView() {
     if (this.viewing) { this.putBack(); return; }
@@ -110,8 +119,9 @@ export class Ledger {
     this.open();
   }
   tick() {
-    if (!this.busy) return;
+    if (!this.busy) { this.paint(); return; }          // 카운터 위: 신뢰도가 바뀌면 다시 그림
     const cam = this.env.camera, eye = cam.getWorldPosition(new THREE.Vector3());
+    this.root.scale.setScalar(1);
     if (this.hand) {                                    // 손 위에 펼쳐 들고, 늘 내 얼굴 쪽으로
       const g = this.grip.getWorldPosition(new THREE.Vector3());
       const toEye = eye.clone().sub(g).setY(0).normalize();
@@ -120,6 +130,7 @@ export class Ledger {
       const dir = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
       this.root.position.copy(eye).addScaledVector(dir, LEDGER.view).y -= 0.1;
     }
+    this.root.rotation.order = 'XYZ';
     this.root.lookAt(eye);
     this.root.rotateX(-0.12);                           // 살짝 뒤로 젖혀 읽기 편하게
     this.paint();
