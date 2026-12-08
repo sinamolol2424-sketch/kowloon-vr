@@ -272,7 +272,7 @@ async function load() {
     scene, nav, shutter, game, say, feet, model: personLook((await loader.loadAsync('assets/police.glb')).scene),
     stairs: map.stairs.filter(s => groundAt(new THREE.Vector3(...s.to), 1.5) !== null),
     eye: () => camera.getWorldPosition(new THREE.Vector3()),
-    evidence: lyingEvidence, confiscate: removeItem,
+    evidence: lyingEvidence, confiscate: removeItem, seizeHeld: seizeHeldBags,
     handsBusy: carrying,
     onRaid: () => { raidPanel.userData.show(); game.onRaid(); if (heldPart) { bench.release(heldPart); heldPart = null; } for (const h of hands) if (h.part) h.letGo(); bench.clear(); },
     setOver: (title, text, win) => title === '체포' && arrest ? arrest.catch(text) : game.end(text, title, win),
@@ -837,6 +837,15 @@ function tickPart(dt) {
   p.body.quaternion.slerp(p.target.quat, k);
 }
 /** 총이나 부품 가방을 손에 들고 있는지 (수리 물건은 괜찮다) */
+/** 경찰에게 들킨 게 부품 가방뿐이면 그 가방만 빼앗기고 끝 (12/9 팀: 체포 대신 압수). 총·꺼낸 권총이 있으면 false = 체포 */
+function seizeHeldBags() {
+  const items = [held, ...hands.map(h => h.held)].filter(g => g && g.userData.kind !== 'repair');
+  if (guns?.drawn || !items.length || items.some(g => g.userData.kind !== 'bag')) return false;
+  for (const g of items) removeItem(g);
+  if (items.includes(held)) held = null;
+  for (const h of hands) if (items.includes(h.held)) h.held = null;
+  return true;
+}
 function carrying() { return !!guns?.drawn || [held, ...hands.map(h => h.held)].some(g => g && g.userData.kind !== 'repair'); }
 /** 경찰 눈에 띄면 안 되는데 바닥·선반에 놓인 것: 총, 카운터 밖의 부품 가방 (7층) */
 function lyingEvidence() {

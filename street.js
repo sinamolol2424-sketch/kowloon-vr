@@ -136,7 +136,11 @@ export class Street {
   }
   /** 경찰 검문: 1 협조 (들고 있으면 체포) · 2 둘러대기 (55%) · 3 뇌물 */
   frisk(b) {
-    const caught = () => { this.talk(b.who, '그 가방 열어 봐.'); this.police.setOver('체포', '검문에서 들고 있던 것을 들켰다'); };
+    const caught = () => {
+      this.talk(b.who, '그 가방 열어 봐.');
+      if (this.police.seizeHeld?.()) { this.police.add(20); this.say('검문에서 부품 가방을 빼앗겼다 · 의심도 +20', 'bad'); return; }   // 가방뿐이면 압수 (12/9)
+      this.police.setOver('체포', '검문에서 총을 들켰다');
+    };
     const fail = why => { if (this.handsBusy() && Math.random() < 0.5) { caught(); return; } this.police.add(15); this.say(why + ' · 의심도 +15', 'bad'); this.talk(b.who, '너, 얼굴 기억해 둔다.'); };
     b.who.hold = 3;
     this.ask(b, '신분증 꺼내 봐. 가방도 열어 보고.', [

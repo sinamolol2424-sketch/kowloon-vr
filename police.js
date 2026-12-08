@@ -197,7 +197,7 @@ export class Police {
     this.cut = 0;
     this.siren = 0;
     const post = (route, start) => { const c = new Cop(this, route[start].p); Object.assign(c, { route, at: start, wait: start ? 0 : 1 }); this.cops.push(c); };
-    if (this.phase === 1) { post(ROUTES.watch, 0); this.say('경찰 감시 시작 · 총·가방을 들고 있으면 체포, 밖에 놓아두면 압수', 'bad'); }
+    if (this.phase === 1) { post(ROUTES.watch, 0); this.say('경찰 감시 시작 · 총을 들고 있으면 체포, 부품 가방이나 놓아둔 총은 압수', 'bad'); }
     if (this.phase === 2) { post(ROUTES.patrol, 0); this.say('경찰 순찰 시작 · 매장 안까지 들어온다. 셔터를 내리면 막을 수 있다', 'bad'); }
     if (this.phase === 3) {
       const friends = this.friends?.() ?? [];
@@ -271,7 +271,10 @@ export class Police {
       c.body.panel.userData.set([{ text: '거기 그거 뭐야!', size: 60, bold: true, color: '#ff7b5c' }], '#ff7b5c');
     }
     if (c.spot < POLICE.spotTime) return;
-    if (holding) { this.setOver('체포', '총이나 부품 가방을 든 채 경찰에게 들켰다'); return; }
+    if (holding) {
+      if (this.seizeHeld?.()) { c.spot = 0; c.wait = Math.max(c.wait ?? 0, 2); this.add(POLICE.seizeHeat); this.say(`경찰이 들고 있던 부품 가방을 빼앗았다 · 의심도 +${POLICE.seizeHeat}`, 'bad'); return; }   // 가방뿐이면 압수
+      this.setOver('체포', '총을 든 채 경찰에게 들켰다'); return;
+    }
     c.spot = 0;                                       // 떨어진 총·가방은 체포 대신 주워 간다 (압수)
     c.taking = lying;
     if (!c.go(lying.position)) this.seize(c);
