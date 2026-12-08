@@ -118,7 +118,7 @@ export class Repair {
     v.carry = null;
     this.scene.attach(this.item);
     this.grabbables.push(this.item);
-    if (v.tutorial) { this.say(`${josa(this.item.userData.name, '을', '를')} 받았다 · 수리 작업대로`, 'good'); this.speak(v, TUTORIAL.take, () => this.goHome(v)); return this.item; }
+    if (v.tutorial) { this.say(`${josa(this.item.userData.name, '을', '를')} 받았다 · 수리 작업대로`, 'good'); this.speak(v, TUTORIAL.take); this.goHome(v); return this.item; }   // 말하면서 바로 집으로 (12/8: 대사가 밀리면 가게에 서 있었음)
     this.say(`${josa(this.item.userData.name, '을', '를')} 받았다 · ${REPAIR.time}초 안에 고쳐서 ${v.name}의 집으로 갖다 주세요`);
     this.goHome(v);
     return this.item;
