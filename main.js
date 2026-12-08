@@ -16,6 +16,7 @@ import { Police, Shutter, POLICE } from './police.js';
 import { PoliceAlarm } from './alarm.js';
 import { TrustPanel } from './trust.js';
 import { Days } from './days.js';
+import { Ledger } from './ledger.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
@@ -713,6 +714,7 @@ function toggleHeld() {
   if (intro.active) { intro.skip(); return; }
   if (arrest?.active) { arrest.press(); return; }
   if (game.over) { if (renderer.xr.isPresenting) restart(); return; }
+  if (ledger.viewing) { ledger.toggleView(); return; }         // 펼친 장부 닫기
   if (renderer.xr.isPresenting) gaze.visible = true;         // VR 에서 키보드 F = 바라보는 것 집기 (에뮬레이터용)
   if (street?.open) { aimRay(); const i = street.hit(ray.ray); if (i >= 0) { street.choose(i); return; } }
   if (game.call && !heldPart && aimedPhone()) { game.answer(); return; }
@@ -734,6 +736,7 @@ function toggleHeld() {
   const s = aimedScrew(ray.ray);
   if (s) { repair.turn(s); return; }
   if (aimedVisitor(ray.ray)) { const it = repair.take(); if (it) { hold(it); return; } }
+  if (ledger.aimedBy(ray.ray)) { trustPanel.close(); ledger.toggleView(); sound('pick'); return; }   // 카운터 장부를 보고 F(에뮬레이터)·E
   const g = aimed();
   if (!g && routes?.near() && routes.use()) return;           // 사다리·비밀 벽·창문 앞이면 그것부터
   if (!g && aimedShutter()) { useShutter(); return; }
@@ -857,6 +860,7 @@ const hands = [0, 1].map(i => {
     if (hand.target) { const t = hand.target; hand.target = null; fadeTo(() => goTo(t)); }
   });
   const letGo = () => {
+    if (ledger.hand === hand) { ledger.release(); return; }     // 장부는 놓으면 카운터로 돌아가 덮인다
     if (hand.part) { if (hand.part.holder === grip || hand.part.holder === bench) bench.release(hand.part); hand.part = null; }
     if (!hand.held) return;
     const g = hand.held, spots = [grip.getWorldPosition(new THREE.Vector3()), feetAtHand(), handAt()];
@@ -869,6 +873,7 @@ const hands = [0, 1].map(i => {
     if (intro.active) { intro.skip(); return; }
     if (arrest?.active) { arrest.press(); return; }
     if (pickChoice(hand)) return;
+    if (ledger.hand === hand) { if (settings.toggle) ledger.release(); return; }
     if (guns && !hand.held && !hand.part && guns.hand !== hand && guns.vrGrab(hand, grip.getWorldPosition(new THREE.Vector3()))) { buzz(hand, 0.5, 60); return; }
     if (guns?.hand === hand) { if (settings.toggle) guns.holster(); return; }
     if (hand.part && !hand.part.holder) hand.part = null;       // 이미 붙은 부품
@@ -876,6 +881,7 @@ const hands = [0, 1].map(i => {
     const p = grip.getWorldPosition(new THREE.Vector3());
     const part = bench?.active ? bench.nearest(p) : null;
     if (part) { hand.part = part; bench.grab(part, grip); buzz(hand, 0.3, 30); return; }
+    if (ledger.grab(hand, grip, p)) { trustPanel.close(); sound('pick'); buzz(hand, 0.3, 40); return; }   // 이웃 장부를 집으면 펼쳐진다
     let best = null, dist = 0.45;
     for (const g of grabbables) {
       const d = new THREE.Box3().setFromObject(g).distanceToPoint(p);
@@ -936,6 +942,7 @@ const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 
 const posters = new Posters(scene, camera);       // 골목 벽보 (가까이서 보면 뜻)
 let started = false, lastPlace = '';
 const days = new Days({ get game() { return game; }, get repair() { return repair; }, get police() { return police; }, vr: () => renderer.xr.isPresenting });   // 하루 진행 (12/9)
+const ledger = new Ledger({ scene, camera, get repair() { return repair; }, get game() { return game; } });   // 카운터 위 이웃 장부 (12/9 팀)
 const trustPanel = new TrustPanel({ camera, get repair() { return repair; }, get game() { return game; }, vr: () => renderer.xr.isPresenting });   // 이웃 신뢰도 창 (B / 오른손 A, 12/9)
 const policeAlarm = new PoliceAlarm(camera);      // 경찰 인근 도달 경고 (팀 Figma, 12/9)
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
@@ -1270,6 +1277,8 @@ renderer.setAnimationLoop(() => {
   if (game?.over || arrest?.active) raidPanel.userData.hide();
   if (game?.over || arrest?.active || intro.active || police?.raid) trustPanel.close();
   trustPanel.tick();
+  if ((game?.over || arrest?.active || intro.active) && ledger.busy) ledger.putBack();
+  ledger.tick();
   policeAlarm.tick(dt, feet(), police?.cops, !started || intro.active || !!game?.over || !!arrest?.active, renderer.xr.isPresenting, !!police?.raid, game ? [game.lockerAt, game.vaultAt] : []);   // 평소엔 작업실 근처만, 급습 땐 계단·가까이 (12/9)
   if (map && floor && guide) {
     arrest?.tick(dt);
