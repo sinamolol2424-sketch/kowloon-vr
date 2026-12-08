@@ -66,12 +66,12 @@ export class Days {
   line() { return `${this.day}일차 · ${won(this.earned)} / ${won(this.goal)} · ${this.clock()}${this.strikes ? ` · 전과 ${this.strikes}범` : ''}`; }
 
   /** 하루 끝: 목표 확인·벌, 결산 신문에 쓸 값 */
-  finish() {
+  finish(escaped = false) {
     const g = this.env.game, met = this.earned >= this.goal;
     this.ended = true; this.running = false;
-    if (!met) { g.warnings++; g.trust = Math.max(0, g.trust - DAYS.missTrust); }
+    if (!met && !escaped) { g.warnings++; g.trust = Math.max(0, g.trust - DAYS.missTrust); }   // 급습에서 도망친 날은 목표 벌 없음
     this.final = g.warnings >= RULES.maxWarnings || g.trust <= 0;
-    return { met, final: this.final };
+    return { met, final: this.final, escaped };
   }
   /** 체포 순간: 전과·조직 경고. 벌(돈·보관함·이웃 신뢰)은 다시 시작할 때 */
   onArrest() {
@@ -101,7 +101,7 @@ export class Days {
 
   /** 결산 신문 — 팀 Figma 「하루 결산 신문 UI」 (2000 × (1532+130) 캔버스, 체포 신문과 같은 판).
    *  좌표는 Figma 화면(2156 폭)에서 잰 값 → 배경 settle_bg.webp 에 맞춰 늘림(FIT) */
-  drawLedger(c, { met, final }) {
+  drawLedger(c, { met, final, escaped }) {
     const g = this.env.game, police = this.env.police, trust = this.env.repair?.trust ?? {};
     const { w: W, h: H, bar } = PAPER_SIZE;
     const KR = '"KowloonPaper", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -133,6 +133,7 @@ export class Days {
     const wa = w => w + (hasBatchim(w) ? '과' : '와');
     // 제목: 오늘 있었던 일에 따라 (한자는 index.html Noto Serif TC text= 에 있어야 함)
     const H1 = final ? ['幫會翻臉', '城寨風聲鶴唳', '조직이 등을 돌렸다 ····성채에 찬바람이 분다']
+      : escaped ? ['差館圍捕撲空', '修理舖老闆脫險', '경찰 급습 허탕 ····수리점 주인은 성채 속으로 사라졌다']
       : phase >= 2 ? ['差館加派人手', '巡查修理舖', '경찰, 수리점 일대 순찰 강화 ····“총기 흔적 쫓는다”']
       : phase === 1 ? ['便衣探員現身', '城寨小巷', '성채 골목에 사복 경찰 ····수상한 가게를 지켜본다']
       : sold >= 2 ? ['來歷不明槍械', '流入城寨', '출처 모를 총기가 ····성채 뒷골목에 돈다']
@@ -167,7 +168,7 @@ export class Days {
     };
     const yest = this.prevEarned ?? 0;
     box(271, '今日收入', '번 돈', num(earned), '₩', earned - yest, true,
-      met ? `목표 ${won(this.goal)} 달성` : `목표 ${won(this.goal)} 미달 · 조직 경고 +1`, met ? GREY : RED);
+      met ? `목표 ${won(this.goal)} 달성` : escaped ? `목표 ${won(this.goal)} 미달 · 도주한 날이라 벌 없음` : `목표 ${won(this.goal)} 미달 · 조직 경고 +1`, met || escaped ? GREY : RED);
     box(808, '街坊信任', '이웃 신뢰', `${tNow} /`, '100', tDiff, true,
       moved && moved[1] > 0 ? `${wa(NAME[moved[0]])} 가까워짐` : moved && moved[1] < 0 ? `${wa(NAME[moved[0]])} 멀어짐` : '');
     box(1346, '差館注意', '경찰 의심도', `${pNow} /`, '100', pDiff, false, '');
@@ -182,7 +183,7 @@ export class Days {
     const body = [
       `${this.day}일째 밤, 7층 골목 수리점은 오늘 ${won(earned).replace(/\s/g, '')}을 벌었다.`,
       tDiff > 0 ? `이웃들의 발길이 잦아지며 신뢰가 ${tDiff} 올랐다.` : tDiff < 0 ? `이웃들의 발길이 뜸해지며 신뢰가 ${-tDiff} 떨어졌다.` : '이웃들은 별말 없이 제 할 일을 했다.',
-      phase >= 2 ? '경찰이 수리점 앞을 몇 번이고 서성였다는 이야기가 돈다.' : phase === 1 ? '순찰 경관이 평소보다 자주 계단을 오르내렸다는 이야기가 돈다.'
+      escaped ? '경찰이 수리점을 덮쳤지만, 주인은 이미 골목 뒤로 빠져나간 뒤였다.' : phase >= 2 ? '경찰이 수리점 앞을 몇 번이고 서성였다는 이야기가 돈다.' : phase === 1 ? '순찰 경관이 평소보다 자주 계단을 오르내렸다는 이야기가 돈다.'
         : pDiff > 0 ? '골목 어귀에서 낯선 사람이 가게를 기웃거렸다고 한다.' : '오늘 밤 골목은 조용했다.',
     ];
     body.forEach((t, i) => text(t, 268, 1170 + i * 35, 25, { font: MY, weight: 600, color: GREY, gap: 6, max: 960 }));

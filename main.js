@@ -132,6 +132,7 @@ function bakedMaterial(m, mesh) {
 const CUT = [
   { mesh: /^z7_metal_tool_chest$/, min: [-1.05, 21.5, -6.1], max: [-0.27, 22.4, -5.48], floor: [-0.66, -5.79], half: [0.45, 0.36] },
   { mesh: /^z7_(AC_Unit|Cardboard|Plant|Plastic_Red|TrashBag|Paint_Cream)$/, min: [5.0, 21.5, -20.62], max: [7.65, 22.8, -18.6], floor: [6.3, -19.6], half: [1.05, 0.8] },
+  { mesh: /^z7_metal_toolbox$/, min: [-13.1, 21.5, -14.78], max: [-12.3, 22.1, -14.13], floor: [-12.7, -14.45], half: [0.45, 0.38] },   // 고물상 창고 바닥 공구통 (은닉처 가는 길)
   { mesh: /^z7_door_6_Door_Dark$/, min: [4.3, 21.5, -21.7], max: [5.75, 23.6, -20.5], floor: [4.78, -21.75], along: [-0.65, -1.7], half: [1.0, 0.42] },   // 골목 끝 문 → 그 너머 사다리까지
 ];
 const LAMP_SHADE = [0.42, 0.03, 0.02];
@@ -984,6 +985,8 @@ const policeAlarm = new PoliceAlarm(camera);      // 경찰 인근 도달 경고
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
 camera.add(raidPanel);
+let escapeT = 0;
+const ESCAPE_PAPER = 4;                         // 도주 성공 창을 몇 초 보여 주고 결산 신문으로
 const escapePanel = makeEscapePanel(0.95);       // 탈출 창 (팀 Figma), 도주에 성공하면 결과판 위에 계속
 escapePanel.position.set(0, 0.17, -1.2);
 camera.add(escapePanel);
@@ -1320,8 +1323,13 @@ renderer.setAnimationLoop(() => {
     if (game?.over || arrest?.active || police?.raid) placeCard.hide();
   }
   const escaped = game?.over?.title === '탈출 성공';
-  if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
-  if (!escaped && escapePanel.visible) escapePanel.userData.hide();
+  if (escaped && arrest && !arrest.paper) {                  // 도주 성공 창을 잠깐 보여 준 뒤 결산 신문 (12/9 팀: 탈출해도 신문이 나와야)
+    escapeT += dt;
+    if (escapeT > ESCAPE_PAPER) { const r = days.finish(true); arrest.showPaper(c => days.drawLedger(c, r)); }
+  } else if (!escaped) escapeT = 0;
+  const showEscape = escaped && !arrest?.paper;
+  if (showEscape && !escapePanel.visible) escapePanel.userData.show(Infinity);
+  if (!showEscape && escapePanel.visible) escapePanel.userData.hide();
   if (game?.over || arrest?.active) raidPanel.userData.hide();
   if (game?.over || arrest?.active || intro.active || police?.raid) trustPanel.close();
   trustPanel.tick();
