@@ -4,7 +4,7 @@ import { Customer } from './customer.js';
 import { Nav, F7 } from './nav.js';
 import { makePanel, sound, won } from './ui.js';
 
-export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 200000, bribeTime: 10 };
+export const POLICE = { perPhase: 60, patrolSpeed: 1.5, raidSpeed: 1.65, half: 32, range: 9, spotTime: 1.3, seizeAt: 0.9, seizeHeat: 20, catchAt: 0.75, siren: 10, cutTime: 12, bribe: 200000, bribeTime: 10 };
 const NAMES = ['평소', '감시', '순찰', '급습'];
 const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const WEST = V(-12.5, -4.0), EAST = V(8, -4.0), FRONT = V(-2.76, -4.13), PANE = V(-0.95, -4.0), PEEK = V(-3.65, -4.2), DESK = V(0.5, -8.4), INSIDE = V(-2.25, -7.05), WORK = V(-3.0, -9.3);
@@ -197,7 +197,7 @@ export class Police {
     this.cut = 0;
     this.siren = 0;
     const post = (route, start) => { const c = new Cop(this, route[start].p); Object.assign(c, { route, at: start, wait: start ? 0 : 1 }); this.cops.push(c); };
-    if (this.phase === 1) { post(ROUTES.watch, 0); this.say('경찰 감시 시작 · 총·가방을 들고 있거나 밖에 놓아두면 체포된다', 'bad'); }
+    if (this.phase === 1) { post(ROUTES.watch, 0); this.say('경찰 감시 시작 · 총·가방을 들고 있으면 체포, 밖에 놓아두면 압수', 'bad'); }
     if (this.phase === 2) { post(ROUTES.patrol, 0); this.say('경찰 순찰 시작 · 매장 안까지 들어온다. 셔터를 내리면 막을 수 있다', 'bad'); }
     if (this.phase === 3) {
       const friends = this.friends?.() ?? [];
@@ -243,6 +243,7 @@ export class Police {
     c.body.stagger = Math.max(0, (c.body.stagger ?? 0) - dt * 0.35);
     if (c.body.hold > 0) { c.body.hold -= dt; c.look(me, dt); return; }        // 부딪혀서 검문 중
     if (c.heardFor > 0) { c.heardFor -= dt; c.look(c.heard, dt); this.watchMe(c, dt, me); return; }   // 소란을 쳐다봄
+    if (c.taking) { this.fetch(c, dt, me); return; }
     const here = c.route[c.at];
     if (c.wait > 0) {
       c.wait -= dt;
@@ -259,9 +260,9 @@ export class Police {
     this.watchMe(c, dt, me);
   }
   watchMe(c, dt, me) {
-    const holding = this.handsBusy() && c.sees(me), lying = !holding && this.evidence().find(p => c.sees(p));
+    const holding = this.handsBusy() && c.sees(me), lying = !holding && !c.taking && this.evidence().find(g => c.sees(g.position));
     const seen = holding || !!lying;
-    if (lying) c.look(lying, dt * 0.6);
+    if (lying) c.look(lying.position, dt * 0.6);
     c.spot = THREE.MathUtils.clamp(c.spot + (seen ? dt : -dt * 0.8), 0, POLICE.spotTime);
     c.body.panel.visible = c.spot > 0.05;
     if (c.body.panel.visible) {
@@ -269,7 +270,26 @@ export class Police {
       c.body.panel.lookAt(eye.x, c.body.panel.getWorldPosition(new THREE.Vector3()).y, eye.z);
       c.body.panel.userData.set([{ text: '거기 그거 뭐야!', size: 60, bold: true, color: '#ff7b5c' }], '#ff7b5c');
     }
-    if (c.spot >= POLICE.spotTime) this.setOver('체포', holding ? '총이나 부품 가방을 든 채 경찰에게 들켰다' : '떨어져 있던 총이나 부품 가방을 경찰이 발견했다');
+    if (c.spot < POLICE.spotTime) return;
+    if (holding) { this.setOver('체포', '총이나 부품 가방을 든 채 경찰에게 들켰다'); return; }
+    c.spot = 0;                                       // 떨어진 총·가방은 체포 대신 주워 간다 (압수)
+    c.taking = lying;
+    if (!c.go(lying.position)) this.seize(c);
+  }
+  /** 떨어진 총·가방을 주우러 가는 중: 그사이 내가 다시 집으면 그만둔다 */
+  fetch(c, dt, me) {
+    const g = c.taking;
+    if (!this.evidence().includes(g)) { c.taking = null; c.path = null; c.wait = 0.5; this.watchMe(c, dt, me); return; }
+    if (c.step(dt) || Math.hypot(c.pos.x - g.position.x, c.pos.z - g.position.z) < POLICE.seizeAt) this.seize(c);
+    else this.watchMe(c, dt, me);
+  }
+  seize(c) {
+    const g = c.taking;
+    c.taking = null; c.path = null; c.wait = 1.5;
+    if (!g || !this.evidence().includes(g)) return;
+    this.confiscate(g);
+    this.add(POLICE.seizeHeat);
+    this.say(`경찰이 떨어져 있던 ${g.userData.kind === 'bag' ? '부품 가방' : '총'}을 압수했다 · 의심도 +${POLICE.seizeHeat}`, 'bad');
   }
 
   tickRaid(dt, me) {

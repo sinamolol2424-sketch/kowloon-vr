@@ -238,7 +238,7 @@ async function load() {
     scene, nav, shutter, game, say, feet, model: personLook((await loader.loadAsync('assets/police.glb')).scene),
     stairs: map.stairs.filter(s => groundAt(new THREE.Vector3(...s.to), 1.5) !== null),
     eye: () => camera.getWorldPosition(new THREE.Vector3()),
-    evidence: lyingEvidence,
+    evidence: lyingEvidence, confiscate: removeItem,
     handsBusy: carrying,
     onRaid: () => { raidPanel.userData.show(); game.onRaid(); if (heldPart) { bench.release(heldPart); heldPart = null; } for (const h of hands) if (h.part) h.letGo(); bench.clear(); },
     setOver: (title, text, win) => title === '체포' && arrest ? arrest.catch(text) : game.end(text, title, win),
@@ -807,7 +807,7 @@ function carrying() { return !!guns?.drawn || [held, ...hands.map(h => h.held)].
 /** 경찰 눈에 띄면 안 되는데 바닥·선반에 놓인 것: 총, 카운터 밖의 부품 가방 (7층) */
 function lyingEvidence() {
   return grabbables.filter(g => g.parent === scene && g.position.y > 20
-    && (g.userData.kind === 'gun' || g.userData.kind === 'bag' && Math.hypot(g.position.x + 0.64, g.position.z + 8.46) > 1.5)).map(g => g.position);
+    && (g.userData.kind === 'gun' || g.userData.kind === 'bag' && Math.hypot(g.position.x + 0.64, g.position.z + 8.46) > 1.5));
 }
 /** 놓으면 아래 물건(카운터·작업대·바닥) 위에 내려앉는다 */
 function drop(g) {
