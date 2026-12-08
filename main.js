@@ -280,7 +280,7 @@ async function load() {
   });
   arrest.tex.anisotropy = renderer.capabilities.getMaxAnisotropy();   // 신문 글씨가 비스듬히 보여도 덜 뭉개지게
   routes = new Routes({
-    scene, map, police, repair, say, feet, eye: () => camera.getWorldPosition(new THREE.Vector3()), ground: (p, r) => groundAt(p, r),
+    scene, map, police, repair, say, feet, nav, stairs: map.stairs, eye: () => camera.getWorldPosition(new THREE.Vector3()), ground: (p, r) => groundAt(p, r),
     travel: (to, yaw, text) => fadeTo(() => { const y = groundAt(to, 1.5); if (y !== null) to.y = y; goTo(to); if (text) say(text); }),
   });
   police.routes = routes;

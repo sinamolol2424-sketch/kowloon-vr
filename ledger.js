@@ -18,6 +18,8 @@ export const LEDGER = {
   handUp: 0.09, handFwd: 0.06,  // 손에 든 장부: 손보다 조금 위·앞
   view: 0.48,                    // 키보드로 펼칠 때 눈앞 거리
   open: 60,
+  // 이웃마다 도주로 (12/9 팀: 이웃이 말로 알려 주면 알림이 많아서 장부에 적어 둠). 급습 때 바닥 청록 점이 이 길로 안내
+  routes: { dealer: '환기구 → 배수로', food: '주방 뒷문 → 사다리 → 지붕길 비상구', gamble: '계단 → 도박장 지하 출구', clinic: '지하 비밀 벽 → 환자 이송 위장', junk: '고물상 창고 은닉처' },
   names: { dealer: '마약상', food: '음식점 아주머니', gamble: '도박상', clinic: '불법 의료인', junk: '고물상', org: '조직' },   // Figma 장부 이름
 };
 const KR = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', HEAD = `"Black Han Sans", ${KR}`, SEAL = '"Noto Serif TC", "Songti TC", serif';
@@ -155,7 +157,7 @@ export class Ledger {
     fold.addColorStop(0, 'rgba(70,50,25,0)'); fold.addColorStop(0.5, 'rgba(70,50,25,.16)'); fold.addColorStop(1, 'rgba(70,50,25,0)');
     c.fillStyle = fold; c.fillRect(984, -40, 60, 1450);
     c.fillStyle = 'rgba(60,45,30,.45)'; c.fillRect(1013, -40, 2.4, 1450);
-    const text = (t, x, y, size, { font = HEAD, weight = 400, color = '#000', align = 'left' } = {}) => { c.font = `${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); };
+    const text = (t, x, y, size, { font = HEAD, weight = 400, color = '#000', align = 'left' } = {}) => { c.font = `${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); return c.measureText(t).width; };
     text('이웃 장부', 75, 132, 100);
     // 사람 칸: 왼쪽 마약상·음식점·도박상, 오른쪽 불법 의료인·고물상·조직
     const order = ['dealer', 'food', 'gamble', 'clinic', 'junk', 'org'];
@@ -176,6 +178,11 @@ export class Ledger {
       const tx = nx + 8.5 + inner * LEDGER.open / 100;            // 60% 붉은 눈금 (넘으면 청록)
       c.fillStyle = open ? CYAN : '#ff0d00'; c.fillRect(tx - 1.5, by - 18, 3, 81);
       text(`${v}%`, x + 743, by + 24, 52);
+      const route = LEDGER.routes[id];
+      if (route) {                                             // 도주로 (60 넘으면 진하게)
+        const lw = text('도주로', nx, by + 95, 34, { font: KR, weight: 700, color: open ? '#000' : '#6b5c49' });
+        text(route, nx + lw + 14, by + 95, 33, { font: KR, weight: 500, color: open ? '#000' : '#6b5c49' });
+      }
     });
     text('*붉은 눈금(60%)을 넘긴 이웃은 급습 때 길을 막아 주고 도주 루트를 알려 준다.', 90, 1305, 29, { font: KR, weight: 500, color: '#2a2119' });
     c.setTransform(1, 0, 0, 1, 0, 0);

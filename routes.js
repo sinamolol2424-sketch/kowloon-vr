@@ -2,6 +2,11 @@
 import * as THREE from 'three';
 import { makePanel } from './ui.js';
 import { NAMES } from './repair.js';
+import { Nav } from './nav.js';
+
+// 급습 도주로 안내 (12/9 팀: "처음 보면 탈출로를 알기 어렵다" → 다음 단계를 차례로 가리킴)
+// 걸어서 못 닿는 탈출 지점은 다가가는 자리를 따로 준다 (지붕길 비상구 = 바깥 계단 위 → 계단을 걸어 내려감)
+export const ESCAPE = { approach: { '지붕길 비상구': [[-4.8, 18, -23.55], 7, '바깥 계단 내려가기'] }, hop: 3, replan: 0.8 };
 
 const inBox = (b, p, pad = 0.25, dy = 1.0) => {
   const d = new THREE.Vector3(p.x - b.p[0], 0, p.z - b.p[2]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -THREE.MathUtils.degToRad(b.yaw));
@@ -89,6 +94,52 @@ export class Routes {
     let best = null, d = Infinity;
     for (const e of this.exits) { const f = foot(e.box), k = f.distanceTo(p) + Math.abs(f.y - p.y) * 20; if (k < d) { d = k; best = e; } }
     return best;
+  }
+  /** 도주로 계획용 연결: 계단·사다리·비밀 벽·창문 (들어가는 자리 a → 나오는 자리 b) */
+  hops() {
+    if (this._hops) return this._hops;
+    const V = a => new THREE.Vector3(...a), h = [];
+    for (const st of this.stairs ?? []) { const a = foot(st); h.push({ a, b: V(st.to), label: a.y > 20 ? '계단 내려가기' : '계단 올라가기' }); }
+    for (const x of this.passages) h.push({ a: foot(x.box), b: V(x.to), label: x.label });
+    for (const w of this.windows) { const a = V(w.a), b = V(w.b); h.push({ a, b, label: '창문 넘기' }, { a: b, b: a, label: '창문 넘기' }); }
+    return (this._hops = h);
+  }
+  /** 지금 자리에서 가장 빨리 닿는 탈출 지점까지의 길 → { at: 지금 갈 자리, label, path: 바닥 점들, exit } */
+  plan(from) {
+    const nav = this.nav; if (!nav) return null;
+    if (Nav.floor(from.y) === 0) {                     // 바깥 계단 아래 골목 층계참: 길찾기 칸이 없으니 탈출 지점으로 곧장
+      const e = this.nearestExit(from), p = foot(e.box);
+      return { at: p, label: `탈출 · ${e.name}`, path: [from.clone(), p], exit: e, dist: from.distanceTo(p) };
+    }
+    const hops = this.hops(), goals = this.exits.map(e => {
+      const ap = ESCAPE.approach[e.name];
+      return ap ? { e, p: new THREE.Vector3(...ap[0]), extra: ap[1], label: ap[2] } : { e, p: foot(e.box), extra: 0, label: `탈출 · ${e.name}` };
+    });
+    // 나오는 자리(b)마다 flood 는 급습 한 번에 한 번만 (셔터가 바뀌면 다시)
+    const key = [...nav.blocked].length;
+    if (this._key !== key) { this._key = key; this._fl = new Map(); }
+    const fl = b => { if (!this._fl.has(b)) this._fl.set(b, nav.flood(b)); return this._fl.get(b); };
+    // 다익스트라: 노드 = 출발, 각 연결의 나오는 자리. 거기서 같은 층의 연결 입구·탈출 지점까지
+    const me = nav.flood(from), best = new Map(), queue = [{ d: 0, at: 'me', fl: me, first: null }];
+    let win = null;
+    while (queue.length) {
+      queue.sort((x, y) => x.d - y.d);
+      const q = queue.shift();
+      if (best.has(q.at)) continue;
+      best.set(q.at, q.d);
+      if (q.goal) { win = q; break; }
+      for (const g of goals) { const r = nav.reach(q.fl, g.p); if (r < Infinity) queue.push({ d: q.d + r + g.extra, at: 'g' + g.e.name, goal: g, first: q.first ?? g }); }
+      hops.forEach((h, i) => {
+        if (best.has(i)) return;
+        const r = nav.reach(q.fl, h.a);
+        if (r < Infinity) queue.push({ d: q.d + r + ESCAPE.hop, at: i, fl: fl(h.b), first: q.first ?? h });
+      });
+    }
+    if (!win) return null;
+    const first = win.first, to = first.a ?? first.p;
+    const path = nav.trace(me, to) ?? [from.clone(), to.clone()];
+    const label = first.e ? first.label : `${first.label} · ${win.goal.e.name}`;
+    return { at: to, label, path, exit: win.goal.e, dist: win.d };
   }
   tick() {
     const raid = this.police.raid, eye = this.eye();

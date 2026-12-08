@@ -89,6 +89,48 @@ export class Nav {
     }
     return pts.map(([x, z]) => new THREE.Vector3(X0 + (x + 0.5) * S, FLOORS[f] - 0.02, Z0 + (z + 0.5) * S));
   }
+  /** 한 점에서 같은 층 모든 칸까지 걸어서 가는 거리 (급습 도주로 안내: 여러 목적지를 한 번에 잰다) */
+  flood(from) {
+    const f = Nav.floor(from.y), s = this.nearest(f, from);
+    const cost = new Float64Array(W * H).fill(Infinity), came = new Int32Array(W * H).fill(-1);   // Float32 면 꺼낸 거리와 저장한 거리가 어긋나 건너뜀
+    if (!s) return { f, cost, came };
+    const heap = [], start = s[1] * W + s[0];
+    const push = (k, v) => { heap.push([k, v]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };
+    cost[start] = 0; push(0, start);
+    while (heap.length) {
+      const [k, n] = pop();
+      if (k > cost[n]) continue;
+      const x = n % W, z = (n - x) / W;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz || !this.open(f, x + dx, z + dz) || dx && dz && (!this.open(f, x + dx, z) || !this.open(f, x, z + dz))) continue;
+        const m = (z + dz) * W + x + dx, c = k + Math.hypot(dx, dz);
+        if (c < cost[m]) { cost[m] = c; came[m] = n; push(c, m); }
+      }
+    }
+    return { f, cost, came };
+  }
+  /** flood 결과로 그 점까지의 거리(m). 못 가면 Infinity */
+  reach(fl, p) {
+    if (Nav.floor(p.y) !== fl.f) return Infinity;
+    const e = this.nearest(fl.f, p, 6);
+    return e ? fl.cost[e[1] * W + e[0]] * S : Infinity;
+  }
+  /** flood 결과로 그 점까지의 길 (곧장 갈 수 있는 칸은 건너뜀) */
+  trace(fl, p) {
+    const e = this.nearest(fl.f, p, 6);
+    if (!e || fl.cost[e[1] * W + e[0]] === Infinity) return null;
+    const cells = [];
+    for (let n = e[1] * W + e[0]; n !== -1; n = fl.came[n]) cells.push([n % W, (n - n % W) / W]);
+    cells.reverse();
+    const pts = [cells[0]];
+    for (let i = 0; i < cells.length - 1;) {
+      let j = Math.min(cells.length - 1, i + 60);
+      while (j > i + 1 && !this.clear(fl.f, cells[i], cells[j])) j--;
+      pts.push(cells[j]); i = j;
+    }
+    return pts.map(([x, z]) => new THREE.Vector3(X0 + (x + 0.5) * S, FLOORS[fl.f] - 0.02, Z0 + (z + 0.5) * S));
+  }
   clear(f, a, b) {
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 3);
     for (let i = 0; i <= n; i++) if (!this.open(f, Math.round(a[0] + (b[0] - a[0]) * i / n), Math.round(a[1] + (b[1] - a[1]) * i / n))) return false;

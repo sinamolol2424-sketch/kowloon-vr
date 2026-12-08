@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makePanel, CARD } from './ui.js';
 
 const V = a => new THREE.Vector3(...a);
+export const GUIDE = { ahead: 3.2, dots: 24, dotGap: 0.6, dotStart: 0.8 };   // 급습 도주로: 화살표는 길 위 3.2 m 앞, 바닥 점 0.6 m 간격
 export class Guide {
   /** env: { scene, map, stairs, game, police, repair, bench, feet, eye, held(), vr(), settings } */
   constructor(env) {
@@ -28,6 +29,34 @@ export class Guide {
     this.board.visible = false;
     this.scene.add(this.board);
     this.closed = false;
+    // 급습 도주로: 바닥에 청록 점 (다음 단계까지의 길)
+    this.dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 14).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x28f1f1, toneMapped: false, transparent: true, opacity: 0.75, fog: false }), GUIDE.dots);
+    this.dots.count = 0; this.dots.frustumCulled = false;
+    this.scene.add(this.dots);
+    this.plan = null; this.planIn = 0;
+  }
+  /** 급습 도주로 (0.8초마다 다시 계산): 화살표는 길 위로 GUIDE.ahead m 앞, 다음 단계가 더 가까우면 그 자리 */
+  escape(dt) {
+    this.planIn -= dt;
+    if (this.planIn <= 0 || !this.plan) { this.planIn = 0.8; this.plan = this.routes?.plan(this.feet()) ?? null; }
+    const pl = this.plan;
+    if (!pl) return null;
+    const pts = [this.feet().setY(pl.path[0].y), ...pl.path.slice(1)];
+    // 길을 따라 점 찍기
+    const m = new THREE.Matrix4(), seg = new THREE.Vector3();
+    let n = 0, left = GUIDE.dotStart, ahead = null, walked = 0;
+    for (let i = 0; i + 1 < pts.length && n < GUIDE.dots; i++) {
+      const a = pts[i], b = pts[i + 1], len = a.distanceTo(b);
+      if (!ahead && walked + len >= GUIDE.ahead) ahead = a.clone().lerp(b, (GUIDE.ahead - walked) / len);
+      walked += len;
+      let t = left;
+      for (; t < len && n < GUIDE.dots; t += GUIDE.dotGap) { seg.copy(a).lerp(b, t / len); seg.y += 0.03; this.dots.setMatrixAt(n++, m.makeTranslation(seg.x, seg.y, seg.z)); }
+      left = t - len;
+    }
+    this.dots.count = n; this.dots.instanceMatrix.needsUpdate = true;
+    const at = (ahead ?? pl.at.clone());
+    return [at.setY(at.y + 1.3), pl.label];
   }
   showBoard() {
     if (this.closed || !this.settings.guide) return;
@@ -61,7 +90,7 @@ export class Guide {
     const g = this.game, up = this.feet().y > 20, held = this.held(), kind = held?.userData.kind, code = held?.userData.code;
     const stairs = (text, below) => below === !up ? null : [V((up ? this.down : this.up).p).setY((up ? 21.6 : 18) + 1.5), text];
     if (g.over || this.bench.active) return null;
-    if (this.police.raid) { const e = this.routes?.nearestExit(this.feet()); return e ? [new THREE.Vector3(e.box.p[0], e.box.p[1] - e.box.size[1] / 2 + 1.3, e.box.p[2]), `탈출 · ${e.name}`] : null; }
+    if (this.police.raid) return this.escape(this.dt ?? 0);
     if (kind === 'bag') return up ? stairs('비밀 작업실로', true) : [this.bench.origin.clone().setY(this.bench.origin.y + 0.45), '작업대에 놓기'];
     if (kind === 'gun') {
       const c = g.customers.find(x => x.code === code && x.state === 'waiting');
@@ -84,7 +113,10 @@ export class Guide {
   }
   tick(dt) {
     if (this.board.visible) { this.left -= dt; if (this.left <= 0 || this.police.raid || this.game.over || this.game.customers.length || this.game.pending.length) this.hideBoard(); }
-    const t = this.settings.guide && !this.covered?.() ? this.target() : null;   // 신뢰도 창이 열려 있으면 화살표 숨김
+    this.dt = dt;
+    if (!this.police.raid) this.plan = null;
+    const t = this.settings.guide && !this.covered?.() ? this.target() : null;
+    if (!t || !this.police.raid) this.dots.count = 0;   // 신뢰도 창이 열려 있으면 화살표 숨김
     this.arrow.visible = this.label.visible = !!t;
     if (!t) return;
     const eye = this.eye(), bob = Math.sin(performance.now() / 260) * 0.04;
