@@ -2,9 +2,9 @@
 import { makePanel, sound } from './ui.js';
 
 const KEY = 'kowloon-vr-settings';
-export const settings = { bright: 1, height: 0, speed: 2.4, turn: 30, text: 1, table: 0, smooth: 1, toggle: 1, guide: 1 };
+export const settings = { bright: 1, height: 0, speed: 1.8, turn: 30, text: 1, table: 0, smooth: 1, toggle: 1, guide: 1 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장을 못 쓰는 창 */ }
-if ((settings.ver ?? 1) < 2) { if (settings.speed === 1.8) settings.speed = 2.4; settings.ver = 2; }   // 12/9: 기본 걷는 속도 1.8 → 2.4 (PC 와 같게, 퀘스트엔 달리기가 없어서). 예전 기본값으로 저장된 기기도 올림
+if ((settings.ver ?? 1) < 3) { if (Math.abs(settings.speed - 2.4) < 0.01) settings.speed = 1.8; settings.ver = 3; }   // 12/9: 2.4 로 올렸다가 팀 요청으로 원래 1.8 로 되돌림 (2.4 로 저장된 기기도 되돌림)
 
 const ITEMS = [
   { key: 'bright', name: '밝기', step: 0.1, min: 0.5, max: 1.8, show: v => `${Math.round(v * 100)}%` },
