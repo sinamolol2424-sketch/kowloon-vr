@@ -1309,7 +1309,11 @@ renderer.setAnimationLoop(() => {
       keepHeadInside(dt);
       if (!fade) { veil.visible = wallFade > 0.01; veil.material.opacity = wallFade; }
       if (gaze.visible && toastLeft <= 0) { const t = hintText(); if (t) { say(t); toastLeft = 0.25; } }
-      else if (toastLeft <= 0 && !hands.some(h => h.held || h.part)) { const w = routes.near(); if (w) { say(`그립 버튼 · ${w.label}`); toastLeft = 0.35; } }
+      else if (toastLeft <= 0 && !hands.some(h => h.held || h.part)) {
+        const w = routes.near();
+        if (w) { say(`그립 버튼 · ${w.label}`); toastLeft = 0.35; }
+        else if (guns?.drawerCue()) { say(`청록 고리에 손을 대고 그립 · 호신용 권총 꺼내기${HEADSET ? '' : ' (에뮬레이터 V)'}`); toastLeft = 0.35; }
+      }
     }
     else {
       assemblyView(dt);

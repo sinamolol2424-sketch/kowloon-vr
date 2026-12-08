@@ -6,7 +6,7 @@ import { sound, won } from './ui.js';
 export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5, tubeHold: { '독아': 0.37 },
   handScale: { '견혈': 0.85, '산주': 0.6, '홍곤': 0.65, '독아': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
   ammo: 6, refill: 20000, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
-const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
+const DRAWER = new THREE.Vector3(0.0, 22.42, -9.0);         // 카운터 안쪽(주인 쪽) 서랍 앞 — 청록 고리가 뜨는 자리 (12/9)
 
 
 /** VR 손에 총을 바로 쥐게 한다: 총열(-X)이 손 앞, 손잡이(뒤쪽 아래)가 손바닥. obj 는 이미 hand.grip 의 자식 (grip.userData.side = 'L'/'R') */
@@ -63,6 +63,10 @@ export class Guns {
       this.light = new THREE.PointLight(0xffc070, 0, 4, 2);
       this.scene.add(this.light);
     });
+    // 서랍 표시: 가까이 오면 청록 고리(UI 규칙: 잡을 수 있는 것 = 청록) — VR 에서는 글 안내가 없어 서랍이 안 보였음
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.011, 8, 40), new THREE.MeshBasicMaterial({ color: 0x28f1f1, fog: false, transparent: true, toneMapped: false }));
+    this.ring.position.copy(DRAWER); this.ring.rotation.y = Math.PI / 2; this.ring.visible = false;
+    this.scene.add(this.ring);
   }
   reset() { this.holster(true); this.where = 'drawer'; this.ammo = GUNPLAY.ammo; }
   get drawn() { return this.where === 'hand'; }
@@ -162,7 +166,11 @@ export class Guns {
     return true;
   }
 
+  /** 서랍 고리를 보일 때인가 (서랍에 있고 가까이 섰을 때) */
+  drawerCue() { return this.where === 'drawer' && this.nearDrawer(this.feet().setY(this.feet().y + 1)); }
   tick(dt) {
+    this.ring.visible = this.drawerCue();
+    if (this.ring.visible) this.ring.material.opacity = 0.55 + 0.4 * Math.sin(performance.now() / 260);
     if (!this.obj) return;
     if (this.light.intensity > 0) this.light.intensity = Math.max(0, this.light.intensity - dt * 60);
     if (this.kick > 0 && this.kicked) {               // 반동: 총구가 튀었다 돌아온다
