@@ -78,12 +78,27 @@ export function figWrap(c, text, size, max, n = 2, { bold = false, face = null }
   if (lines.length === 2) {                         // 두 줄이면 길이를 고르게 (한 단어만 남는 줄이 없게)
     let best = null;
     for (let i = 1; i < words.length; i++) {
-      const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), m = Math.max(w(a), w(b));
-      if (!best || m < best.m) best = { m, a, b };
+      if (words[i] === '·') continue;                  // 줄이 '·' 로 시작하지 않게
+      const dot = words[i - 1] === '·';                 // ' · ' 에서 끊으면 점은 지우고 우선 고름
+      const a = words.slice(0, dot ? i - 1 : i).join(' '), b = words.slice(i).join(' '), m = Math.max(w(a), w(b));
+      if (!a) continue;
+      const score = m * (dot ? 0.8 : 1);
+      if (m <= max && (!best || score < best.score)) best = { m, a, b, score };
     }
-    if (best && best.m <= max) return [best.a, best.b];
+    if (best) return [best.a, best.b];
   }
   return lines;
+}
+/** 긴 글은 글자를 줄이지 않고 두 줄로 (12/9 팀: "길어지면 2줄이 아니라 글자가 작아짐"). 두 줄로도 넘칠 때만 figText 가 줄인다.
+ *  y = 글 덩이의 가운데. 두 줄이면 글자를 shrink 배로 살짝만 줄이고 위아래로 나눔. 그린 줄 수를 돌려줌 */
+export function figFit(c, text, x, y, size, opts = {}, { lines = 2, lh = 1.2, shrink = 0.9 } = {}) {
+  const max = opts.max ?? 1e9;
+  c.font = fontOf(size, opts.bold, opts.face);
+  if (lines < 2 || opts.face || c.measureText(String(text).replace(/'/g, '')).width <= max) { figText(c, text, x, y, size, opts); return 1; }
+  const s2 = size * shrink, rows = figWrap(c, text, s2, max, lines, opts);
+  const y0 = y - (rows.length - 1) * s2 * lh / 2;
+  rows.forEach((r, i) => figText(c, r, x, y0 + i * s2 * lh, s2, opts));
+  return rows.length;
 }
 /** 막대 (남은 시간 등) */
 export function figBar(c, x, y, w, h, k, color = FIG.cyan) {
@@ -139,11 +154,23 @@ export function makePanel(width, height, px = 512) {
     const m = glow ? pad / 3 : 2;                    // 꺾쇠 빛이 번질 자리
     figBox(c, m, m, W - m * 2, H - m * 2, { fill: fill ? recolor(fill) === FIG.line ? FIG.redBg : fill : FIG.bg, glow, lw: Math.max(2, W / 300) });
     if (glow) { c.fillStyle = glow; c.fillRect(m, m, Math.max(4, W * 0.012), H - m * 2); }   // 왼쪽 띠: 청록=좋은 일, 빨강=나쁜 일
-    const total = lines.reduce((t, l) => t + l.size * 1.35, 0);
-    let y = (H - total) / 2;
+    // 긴 줄은 두 줄로 나눈다 (글자를 줄이지 않게). 판 높이를 넘으면 그때만 전체를 조금씩 줄임
+    const maxW = W - pad * 2.4;
+    const rows = [];
     for (const l of lines) {
-      figText(c, l.text, W / 2, y + l.size * 0.67, l.size, { color: recolor(l.color) || FIG.text, bold: l.bold, face: l.face, max: W - pad * 2.4 });
-      y += l.size * 1.35;
+      const t = String(l.text ?? '');
+      c.font = fontOf(l.size, l.bold, l.face);
+      const parts = !l.face && c.measureText(t.replace(/'/g, '')).width > maxW ? figWrap(c, t, l.size * 0.92, maxW, 2, { bold: l.bold }).map(x => ({ ...l, text: x, size: l.size * 0.92, tight: true })) : [l];
+      parts.forEach((r, i) => rows.push({ ...r, gap: i < parts.length - 1 ? 1.15 : 1.35 }));
+    }
+    let total = rows.reduce((t, l) => t + l.size * l.gap, 0);
+    const k = Math.min(1, (H - pad) / total);
+    total *= k;
+    let y = (H - total) / 2;
+    for (const l of rows) {
+      const sz = l.size * k;
+      figText(c, l.text, W / 2, y + sz * 0.67, sz, { color: recolor(l.color) || FIG.text, bold: l.bold, face: l.face, max: maxW });
+      y += sz * l.gap;
     }
   });
   figFonts().then(() => again?.());
@@ -196,7 +223,7 @@ export const CARD = {
     const s = Math.max(0, Math.ceil(left));
     figText(c, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`, W - p, H * 0.2, H * 0.15, { face: 'en', align: 'right', color: low ? FIG.red : FIG.text });
     figText(c, title, p, H * 0.36, H * 0.13, { align: 'left', bold: true, max: W * 0.6 });
-    figText(c, next, p, H * 0.6, H * 0.085, { align: 'left', max: W * 0.62 });
+    figFit(c, next, p, H * 0.62, H * 0.085, { align: 'left', max: W * 0.62 });
     c.font = fontOf(H * 0.1 * 0.48, false, 'en');
     const kw = Math.max(H * 0.1, c.measureText(String(key).replace(/[[\]]/g, '')).width + H * 0.07);
     keyCap(c, W - p - kw, H * 0.52, H * 0.1, key);
@@ -209,7 +236,7 @@ export const CARD = {
     const x = W * 0.07;
     figText(c, 'COMPLETED', x, H * 0.2, H * 0.09, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.2 });
     figText(c, title, x, H * 0.48, H * 0.17, { align: 'left', bold: true, max: W * 0.85 });
-    figText(c, sub, x, H * 0.76, H * 0.08, { align: 'left', color: FIG.dim, max: W * 0.85 });
+    figFit(c, sub, x, H * 0.78, H * 0.08, { align: 'left', color: FIG.dim, max: W * 0.85 });
   },
   /** 04 미션 / 의뢰: MISSION 영어 · 시간(큰 숫자) / 제목 / 안내 / 막대(segs 칸이면 칸 막대) */
   task(c, W, H, { tag, time, title, sub, k, segs = 0, done = 0, color = FIG.cyan, urgent = false }) {
@@ -219,7 +246,7 @@ export const CARD = {
     if (ko) { c.font = fontOf(es, false, 'en'); c.letterSpacing = `${es * 0.22}px`; const ew = c.measureText(en).width; c.letterSpacing = '0px'; figText(c, ko, p + ew + W * 0.02, H * 0.19, H * 0.075, { align: 'left', color: FIG.dim }); }
     figText(c, time, W - p, H * 0.25, H * 0.21, { face: 'en', align: 'right', color: urgent ? FIG.red : FIG.text });
     figText(c, title, p, H * 0.47, H * 0.18, { align: 'left', bold: true, max: W * 0.62 });
-    figText(c, sub, p, H * 0.7, H * 0.09, { align: 'left', color: FIG.dim, max: segs ? W * 0.7 : W - p * 2 });
+    figFit(c, sub, p, H * 0.72, H * 0.09, { align: 'left', color: FIG.dim, max: segs ? W * 0.7 : W - p * 2 });
     if (segs) {
       figText(c, `${String(done).padStart(2, '0')} / ${String(segs).padStart(2, '0')}`, W - p, H * 0.7, H * 0.08, { face: 'en', align: 'right' });
       const gap = W * 0.015, sw = (W - p * 2 - gap * (segs - 1)) / segs;
@@ -250,7 +277,7 @@ export const CARD = {
     figBox(c, 2, 2, W - 4, H - 4, { glow: danger ? FIG.red : FIG.cyan, lw: W / 250 });
     figText(c, danger ? `▲ ${label}` : label, W * 0.05, H * 0.27, H * 0.16, { align: 'left', color: danger ? FIG.red : FIG.cyan });
     if (key || sub) figText(c, `${sub ? sub + '  ' : ''}${key ?? ''}`, W * 0.95, H * 0.27, H * 0.15, { align: 'right', color: FIG.dim });
-    figText(c, text, W * 0.05, H * 0.64, H * 0.25, { align: 'left', bold: true, max: W * 0.9 });
+    figFit(c, text, W * 0.05, H * 0.66, H * 0.25, { align: 'left', bold: true, max: W * 0.9 }, { shrink: 0.78, lh: 1.15 });
   },
   /** 05 선택지: 화살촉 막대 (고른 것은 청록으로 칠함) */
   choice(c, W, H, { n, text, on }) {
@@ -259,7 +286,7 @@ export const CARD = {
     c.fillStyle = on ? FIG.cyan : FIG.bg; c.fill();
     if (!on) { c.strokeStyle = 'rgba(233,226,211,.3)'; c.lineWidth = 2; c.stroke(); }
     figText(c, String(n).padStart(2, '0'), W * 0.05, H * 0.53, H * 0.24, { face: 'en', align: 'left', color: on ? '#0b0a09' : FIG.cyan });
-    figText(c, text, W * 0.16, H * 0.52, H * 0.34, { align: 'left', bold: true, color: on ? '#0b0a09' : FIG.text, max: W * 0.7 });
+    figFit(c, text, W * 0.16, H * 0.52, H * 0.34, { align: 'left', bold: true, color: on ? '#0b0a09' : FIG.text, max: W * 0.7 }, { shrink: 0.7, lh: 1.1 });
   },
 };
 

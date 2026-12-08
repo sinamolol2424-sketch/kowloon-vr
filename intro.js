@@ -1,6 +1,6 @@
 // 처음 1분: 오프닝(1984 九龍城寨 소개) · 방에 처음 들어갈 때 공간 이름표 (12/8, 교수님 피드백 "이 공간은 어떤 공간이고 여기서 뭘 할 수 있는지")
 import * as THREE from 'three';
-import { makePanel, figBox, figText, FIG } from './ui.js';
+import { makePanel, figBox, figText, FIG, figFit } from './ui.js';
 
 /** 오프닝 장면 (한 장씩, 넘기기 가능) */
 export const INTRO = {
@@ -62,7 +62,7 @@ export class Intro {
       figText(c, card.kicker, W * 0.5, H * 0.13, H * 0.035, { face: 'en', color: FIG.dim, spacing: 0.3 });
       figText(c, card.title, W * 0.5, H * 0.53, H * 0.085, { bold: true, max: W * 0.85 });
       c.fillStyle = FIG.red; c.fillRect(W * 0.46, H * 0.615, W * 0.08, H * 0.008);
-      figText(c, card.sub, W * 0.5, H * 0.7, H * 0.04, { color: FIG.dim, max: W * 0.82 });
+      figFit(c, card.sub, W * 0.5, H * 0.71, H * 0.04, { color: FIG.dim, max: W * 0.82 });
       for (let k = 0; k < n; k++) { c.fillStyle = k === this.i ? FIG.cyan : FIG.track; c.fillRect(W * 0.5 - n * 22 + k * 44, H * 0.84, 34, 6); }
       figText(c, key, W * 0.94, H * 0.9, H * 0.03, { align: 'right', color: FIG.dim });
     });
@@ -107,7 +107,7 @@ export class PlaceCard {
       c.fillStyle = FIG.cyan; c.fillRect(2, 2, W * 0.012, H - 4);
       figText(c, en, W * 0.06, H * 0.22, H * 0.11, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.25 });
       figText(c, name, W * 0.06, H * 0.48, H * 0.2, { bold: true, align: 'left', max: W * 0.88 });
-      figText(c, line, W * 0.06, H * 0.77, H * 0.12, { align: 'left', color: FIG.dim, max: W * 0.88 });
+      figFit(c, line, W * 0.06, H * 0.77, H * 0.12, { align: 'left', color: FIG.dim, max: W * 0.88 }, { shrink: 0.8, lh: 1.1 });
     });
     this.left = 3.8;
     this.panel.visible = true;
