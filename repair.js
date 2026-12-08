@@ -197,6 +197,7 @@ export class Repair {
     this.grabbables.splice(this.grabbables.indexOf(g), 1);
     this.item = null;
     this.game.money += REPAIR.pay;
+    this.game.earn?.(`${v.itemName ?? '물건'} 수리`, REPAIR.pay);
     this.addTrust(v.id, REPAIR.trust);
     sound('good');
     this.say(`${v.name} 신뢰도 ${this.trust[v.id]} · ${won(REPAIR.pay)}${this.trust[v.id] >= REPAIR.open ? ' · 급습 때 도와준다' : ''}`, 'good');

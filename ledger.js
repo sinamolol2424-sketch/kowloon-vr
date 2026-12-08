@@ -2,7 +2,7 @@
 // 평소엔 카운터 위에 펼쳐진 채 비스듬히 놓여 있어 그냥 내려다봐도 읽힌다 (12/9 팀: "그냥 펼쳐지기도 해야").
 // VR: 그립으로 집으면 손 위로 들어 올려 얼굴 쪽을 봄, 놓으면 카운터로 돌아감.
 // 키보드(에뮬레이터 F · PC E): 장부 가까이(1.8 m)에서 그쪽을 보고 누르면 눈앞에 크게, 다시 누르면 제자리.
-// 펼친 면 = 팀 Figma 「신뢰도 UI」 배치를 종이 장부로: 왼쪽 3명 · 오른쪽 2명 + 조직. 얼굴은 assets/ui/faces.webp.
+// 펼친 면 = 팀 Figma 「이웃 신뢰도_VR용 장부」(12/9): 누런 종이·폴라로이드 사진·막대(60% 붉은 눈금). 표지는 예전 그대로. 사진은 assets/ui/ledger_faces.jpg.
 import * as THREE from 'three';
 import { TRUST } from './trust.js';
 
@@ -17,10 +17,11 @@ export const LEDGER = {
   grab: 0.32,                    // 그립이 이 거리 안이면 집힘
   handUp: 0.09, handFwd: 0.06,  // 손에 든 장부: 손보다 조금 위·앞
   view: 0.48,                    // 키보드로 펼칠 때 눈앞 거리
-  open: 60, low: 20,
+  open: 60,
+  names: { dealer: '마약상', food: '음식점 아주머니', gamble: '도박상', clinic: '불법 의료인', junk: '고물상', org: '조직' },   // Figma 장부 이름
 };
 const KR = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', HEAD = `"Black Han Sans", ${KR}`, SEAL = '"Noto Serif TC", "Songti TC", serif';
-const INK = '#2a2119', RED = '#b0261c', BLUE = '#1f4f6b';
+const PAGE = '#d3c3aa', CYAN = '#28f1f1';   // Figma 장부 종이색·강조
 
 export class Ledger {
   /** env: { scene, camera, repair, game, say } (repair·game 은 나중에 생겨도 됨) */
@@ -60,12 +61,9 @@ export class Ledger {
     this.opened.visible = false;
     this.root.add(this.opened);
     env.scene.add(this.root);
-    this.faces = new Image();
-    this.faces.onload = () => { this.key = ''; };
-    this.faces.src = 'assets/ui/faces.webp';
-    this.org = new Image();
-    this.org.onload = () => { this.key = ''; };
-    this.org.src = 'assets/ui/face_org.webp';   // 조직 얼굴 (12/9 팀 Figma)
+    this.photos = new Image();                   // 팀 Figma 장부의 폴라로이드 사진 6장 (229×288, 마약상·음식점·도박상·의료인·고물상·조직)
+    this.photos.onload = () => { this.key = ''; };
+    this.photos.src = 'assets/ui/ledger_faces.jpg';
     this.hand = null; this.viewing = false; this.key = '';
     this.putBack();
   }
@@ -142,65 +140,45 @@ export class Ledger {
     const t = this.env.repair?.trust ?? {}, g = this.env.game;
     return TRUST.slots.map(s => Math.round(s.id === 'org' ? g?.trust ?? 0 : t[s.id] ?? 0));
   }
-  /** 펼친 두 쪽 그리기 (바뀐 게 있을 때만) */
+  /** 펼친 두 쪽 그리기 (바뀐 게 있을 때만) — 팀 Figma 「이웃 신뢰도_VR용 장부」 (2029×1364) 좌표 그대로 */
   paint() {
-    const vals = this.values(), key = vals.join(',') + this.faces.complete + this.org.complete;
+    const vals = this.values(), key = vals.join(',') + this.photos.complete;
     if (key === this.key) return;
     this.key = key;
-    const c = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height, half = W / 2;
-    // 종이 + 누렇게 바랜 가장자리 + 가운데 접힘 그림자
-    c.fillStyle = '#efe4cb'; c.fillRect(0, 0, W, H);
-    const g = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(110,80,40,.35)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    const fold = c.createLinearGradient(half - 70, 0, half + 70, 0);
-    fold.addColorStop(0, 'rgba(60,40,20,0)'); fold.addColorStop(0.5, 'rgba(60,40,20,.35)'); fold.addColorStop(1, 'rgba(60,40,20,0)');
-    c.fillStyle = fold; c.fillRect(half - 70, 0, 140, H);
-    // 줄 공책 선
-    c.strokeStyle = 'rgba(70,110,150,.22)'; c.lineWidth = 2;
-    for (let y = 230; y < H - 60; y += 64) { c.beginPath(); c.moveTo(60, y); c.lineTo(half - 60, y); c.moveTo(half + 60, y); c.lineTo(W - 60, y); c.stroke(); }
-    c.strokeStyle = 'rgba(176,38,28,.35)'; c.beginPath(); c.moveTo(150, 40); c.lineTo(150, H - 40); c.moveTo(half + 150, 40); c.lineTo(half + 150, H - 40); c.stroke();
-    const text = (t, x, y, size, { font = KR, weight = 600, color = INK, align = 'left' } = {}) => { c.font = `${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); };
-    text('이웃 장부', 180, 120, 78, { font: HEAD, weight: 400 });
-    text('鄰居', half - 80, 122, 64, { font: SEAL, weight: 900, color: RED, align: 'right' });
-    text('누가 우리 편인가', half + 180, 120, 44, { weight: 600, color: '#6b5c49' });
-    // 사람 칸: 왼쪽 쪽 3명, 오른쪽 쪽 2명 + 조직
+    const c = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height;
+    const k = W / 2029;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = PAGE; c.fillRect(0, 0, W, H);
+    c.setTransform(k, 0, 0, k, 0, (H - 1364 * k) / 2);
+    // 가운데 접힘: 가는 선 + 옅은 그림자
+    const fold = c.createLinearGradient(984, 0, 1044, 0);
+    fold.addColorStop(0, 'rgba(70,50,25,0)'); fold.addColorStop(0.5, 'rgba(70,50,25,.16)'); fold.addColorStop(1, 'rgba(70,50,25,0)');
+    c.fillStyle = fold; c.fillRect(984, -40, 60, 1450);
+    c.fillStyle = 'rgba(60,45,30,.45)'; c.fillRect(1013, -40, 2.4, 1450);
+    const text = (t, x, y, size, { font = HEAD, weight = 400, color = '#000', align = 'left' } = {}) => { c.font = `${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); };
+    text('이웃 장부', 75, 132, 100);
+    // 사람 칸: 왼쪽 마약상·음식점·도박상, 오른쪽 불법 의료인·고물상·조직
     const order = ['dealer', 'food', 'gamble', 'clinic', 'junk', 'org'];
-    const rowH = 300, top = 260;
+    const ROW = [221, 578, 948], COL = [85, 1103];
     order.forEach((id, n) => {
       const i = TRUST.slots.findIndex(s => s.id === id), s = TRUST.slots[i], v = vals[i];
-      const x0 = n < 3 ? 0 : half, y = top + (n % 3) * rowH + rowH / 2;
-      // 얼굴 (붙여 둔 사진처럼)
-      const fx = x0 + 250, r = 92;
-      c.save(); c.translate(fx, y); c.rotate(((n * 37) % 7 - 3) * 0.015);
-      c.fillStyle = '#fbf7ee'; c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 10; c.fillRect(-r - 14, -r - 14, r * 2 + 28, r * 2 + 40); c.shadowColor = 'transparent';
-      const fi = TRUST.faces.indexOf(id);
-      const org = id === 'org' && this.org.complete && this.org.naturalWidth;
-      if (org || fi >= 0 && this.faces.complete && this.faces.naturalWidth) {
-        c.beginPath(); c.rect(-r, -r, r * 2, r * 2); c.clip();
-        c.fillStyle = '#cfc6b6'; c.fillRect(-r, -r, r * 2, r * 2);
-        if (org) c.drawImage(this.org, -r, -r, r * 2, r * 2);
-        else c.drawImage(this.faces, fi * 96, 0, 96, 96, -r, -r, r * 2, r * 2);
-      } else { c.fillStyle = RED; c.fillRect(-r, -r, r * 2, r * 2); c.font = `900 120px ${SEAL}`; c.fillStyle = '#f3e6cf'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('組', 0, 6); }
-      c.restore();
-      // 이름 · 신뢰도 막대(잉크) · 숫자
-      const nx = x0 + 400, open = v >= LEDGER.open, low = v < LEDGER.low;
-      text(s.name, nx, y - 62, 58, { font: HEAD, weight: 400 });
-      const bw = 470, bx = nx, by = y + 10;
-      c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(bx, by, bw, 34);
-      c.fillStyle = open ? BLUE : low ? RED : INK; c.fillRect(bx + 4, by + 4, Math.max(0, (bw - 8) * v / 100), 26);
-      c.fillStyle = 'rgba(176,38,28,.8)'; c.fillRect(bx + (bw - 8) * LEDGER.open / 100 + 4, by - 10, 4, 54);   // 60% 눈금
-      text(`${v}%`, bx + bw + 30, by + 18, 60, { font: HEAD, weight: 400, color: open ? BLUE : low ? RED : INK });
-      const note = id === 'org' ? (v <= 25 ? '조직이 의심한다' : '조직의 신뢰') : open ? '급습 때 도와준다' : low ? '나를 못 믿는다' : `${LEDGER.open - v}% 더 쌓으면 도와준다`;
-      text(note, nx, y + 100, 38, { weight: 600, color: open && id !== 'org' ? BLUE : '#6b5c49' });
-      if (open && id !== 'org') {                     // 도움 도장
-        c.save(); c.translate(x0 + half - 130, y - 50); c.rotate(-0.25);
-        c.strokeStyle = RED; c.lineWidth = 6; c.beginPath(); c.arc(0, 0, 58, 0, Math.PI * 2); c.stroke();
-        c.font = `900 58px ${SEAL}`; c.fillStyle = RED; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('友', 0, 4);
-        c.restore();
-      }
+      const x = COL[n < 3 ? 0 : 1], y = ROW[n % 3] + (n >= 3 && n % 3 === 0 ? 9 : 0);
+      // 폴라로이드 사진 (229×288)
+      c.fillStyle = '#fff'; c.fillRect(x, y, 229, 288);
+      if (this.photos.complete && this.photos.naturalWidth) c.drawImage(this.photos, n * 229 + 2, 2, 225, 284, x + 2, y + 2, 225, 284);
+      c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(x + 3, y + 3, 223, 282);
+      // 이름 · 막대 · %
+      const nx = x + 262, open = v >= LEDGER.open, by = [357.6, 722.9, 1088.2][n % 3];
+      text(LEDGER.names[id] ?? s.name, nx, [284, 646, 1009][n % 3], 58);
+      c.strokeStyle = '#000'; c.lineWidth = 2; c.strokeRect(nx, by, 436, 45);
+      const inner = 419, fill = inner * Math.min(100, Math.max(0, v)) / 100;
+      c.fillStyle = open ? CYAN : '#000'; c.fillRect(nx + 8.5, by + 7.6, fill, 30.3);
+      const tx = nx + 8.5 + inner * LEDGER.open / 100;            // 60% 붉은 눈금 (넘으면 청록)
+      c.fillStyle = open ? CYAN : '#ff0d00'; c.fillRect(tx - 1.5, by - 18, 3, 81);
+      text(`${v}%`, x + 743, by + 24, 52);
     });
-    text('붉은 눈금(60%)을 넘긴 이웃은 급습 때 길을 막아 주고 도주 루트를 알려 준다', 180, H - 70, 34, { weight: 500, color: '#6b5c49' });
-    text('수리 의뢰를 들어주면 +20', half + 180, H - 70, 34, { weight: 500, color: '#6b5c49' });
+    text('*붉은 눈금(60%)을 넘긴 이웃은 급습 때 길을 막아 주고 도주 루트를 알려 준다.', 90, 1305, 29, { font: KR, weight: 500, color: '#2a2119' });
+    c.setTransform(1, 0, 0, 1, 0, 0);
     for (const tx of this.pages) tx.needsUpdate = true;
     this.tex.needsUpdate = true;
   }

@@ -138,6 +138,7 @@ export class Game {
   assembled(code) {
     this.made++;
     this.money += RULES.assemblyPay;
+    this.earn('총 조립', RULES.assemblyPay);
     this.suspect(30);
     this.say(`'${code}' 완성 · ${won(RULES.assemblyPay)} · 총기 보관함에 넣으세요`, 'good');
   }
@@ -194,12 +195,15 @@ export class Game {
   customerNear(p, reach = 1.7) {
     return this.customers.find(c => c.state === 'waiting' && Math.abs(p.y - c.group.position.y - 1.1) < 1.6 && Math.hypot(p.x - c.group.position.x, p.z - c.group.position.z) < reach) ?? null;
   }
+  /** 그날 수입 기록 (결산 신문 收支明細). days.begin 이 income 을 비운다 */
+  earn(label, n) { const r = (this.income ??= {})[label] ??= { n: 0, sum: 0 }; r.n++; r.sum += n; }
   /** 판매 값 (흥정 전) */
   salePay() { return RULES.salePay; }
   deliver(c, code) {
     if (c.code === code) {
       const pay = RULES.salePay - (c.discount ?? 0);   // 흥정으로 깎아 준 만큼 빼고
       this.money += pay;
+      this.earn('총 판매', pay);
       this.suspect(25);
       this.sold++;
       sound('good');

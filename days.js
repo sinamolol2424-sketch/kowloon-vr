@@ -20,6 +20,10 @@ export const DAYS = {
   date: d => `1984년 7월 ${12 + d}일`,
 };
 
+/** Figma 화면 좌표(2156 폭) → 신문 캔버스. 배경 신문 더미가 Figma (77..2066, 51..1522) ↔ 캔버스 (75..1913, 49..1343) */
+export const SETTLE_FIT = { x: 75 - 77 * (1838 / 1989), y: 49 - 51 * (1294 / 1471), sx: 1838 / 1989, sy: 1294 / 1471 };
+const hasBatchim = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0; };
+
 export class Days {
   /** env: { game, repair, police, vr() } */
   constructor(env) {
@@ -28,6 +32,7 @@ export class Days {
     this.day = 1; this.strikes = 0; this.final = false;
     this.left = Infinity; this.running = false;
     this.fixed = 0;
+    this.bg = new Image(); this.bg.src = 'assets/paper/settle_bg.webp';   // 팀 Figma 결산 신문 배경(신문 더미)
   }
   get goal() { return DAYS.goal(this.day); }
   get earned() { return Math.max(0, (this.env.game?.money ?? 0) - this.money0); }
@@ -37,8 +42,12 @@ export class Days {
     if (mode === 'next') this.day++;
     this.final = false; this.ended = false;
     this.left = DAYS.length + (tutorial ? DAYS.firstExtra : 0);
+    if (mode === 'next') this.prevEarned = this.earned; else if (mode === 'full') this.prevEarned = 0;
     this.money0 = this.env.game?.money ?? 0;
     this.fixed = 0;
+    if (this.env.game) this.env.game.income = {};                  // 결산 신문 收支明細
+    this.trust0 = { ...(this.env.repair?.trust ?? {}) };
+    const p = this.env.police; this.heat0 = p ? Math.round(Math.min(1, (p.phase * 60 + (p.suspicion ?? 0)) / 180) * 100) : 0;
     for (const [k, [step, lim]] of Object.entries(DAYS.harder)) {
       const v = this.base[k] + step * (this.day - 1);
       RULES[k] = step < 0 ? Math.max(lim, v) : Math.min(lim, v);
@@ -90,83 +99,115 @@ export class Days {
     return `${this.day}일차 · 오늘 목표 ${won(this.goal)} 벌기`;
   }
 
-  /** 결산 신문 (2000 × (1532+130) 캔버스, 체포 신문과 같은 판) */
+  /** 결산 신문 — 팀 Figma 「하루 결산 신문 UI」 (2000 × (1532+130) 캔버스, 체포 신문과 같은 판).
+   *  좌표는 Figma 화면(2156 폭)에서 잰 값 → 배경 settle_bg.webp 에 맞춰 늘림(FIT) */
   drawLedger(c, { met, final }) {
     const g = this.env.game, police = this.env.police, trust = this.env.repair?.trust ?? {};
     const { w: W, h: H, bar } = PAPER_SIZE;
-    const KR = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', HEAD = `"Black Han Sans", ${KR}`, SEAL = '"Noto Serif TC", "Songti TC", serif';
-    const INK = '#191612';
+    const KR = '"KowloonPaper", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    const SEAL = '"Noto Serif TC", "Songti TC", serif', MY = '"Noto Serif KR", "AppleMyungjo", "Nanum Myeongjo", serif';
+    const INK = '#141210', GREY = '#3d3a36', RED = '#ff0d00', CYAN = '#28f1f1';
     c.clearRect(0, 0, W, H + bar);
-    // 종이 (살짝 기울어진 신문)
     c.save();
-    c.translate(W / 2, H / 2); c.rotate(-0.025); c.translate(-W / 2, -H / 2);
-    c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 40; c.shadowOffsetY = 16;
-    c.fillStyle = '#ece4d4'; c.fillRect(150, 110, W - 300, H - 180);
-    c.shadowColor = 'transparent';
-    // 얼룩·바랜 가장자리
-    const grd = c.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.85);
-    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(120,95,60,.28)');
-    c.fillStyle = grd; c.fillRect(150, 110, W - 300, H - 180);
-    const L = 230, R = W - 230;
-    const text = (t, x, y, size, { font = KR, weight = 600, color = INK, align = 'left', max } = {}) => {
+    if (this.bg.complete && this.bg.naturalWidth) c.drawImage(this.bg, 0, 0, W, H);
+    else { c.fillStyle = '#ece4d4'; c.fillRect(75, 49, 1838, 1294); }
+    const F = SETTLE_FIT; c.translate(F.x, F.y); c.scale(F.sx, F.sy);
+    const text = (t, x, y, size, { font = KR, weight = 600, color = INK, align = 'left', max, gap = 0 } = {}) => {
       c.font = `${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'alphabetic';
+      if ('letterSpacing' in c) c.letterSpacing = `${gap}px`;
       c.fillText(t, x, y, max);
+      if ('letterSpacing' in c) c.letterSpacing = '0px';
+      return c.measureText(t).width + gap * t.length;
     };
-    const rule = (y, w = 3) => { c.fillStyle = INK; c.fillRect(L, y, R - L, w); };
-    // 머리
-    text('九龍晚報', L, 250, 92, { font: SEAL, weight: 900 });
-    text('KOWLOON EVENING POST', L + 420, 240, 34, { weight: 700 });
-    text(`${DAYS.date(this.day)} · 제${3126 + this.day}호`, R, 240, 32, { align: 'right', weight: 600 });
-    rule(275, 6); rule(288, 2);
-    // 큰 제목: 경찰 단계·판매에 따라
-    const sold = g.sold ?? 0, phase = police?.phase ?? 0;
-    const head = final ? ['성채 뒷골목 총기상, ', '조직의 눈 밖에 나다']
-      : phase >= 2 ? ['경찰, 성채 수리점 일대', '순찰 강화… "총기 흔적 쫓는다"']
-      : phase === 1 ? ['성채 골목에 사복 경찰', '"수상한 가게 지켜보는 중"']
-      : sold >= 2 ? ['성채 뒷골목에', '출처 모를 총기 돈다']
-      : ['성채의 하루,', '별일 없이 저물다'];
-    text(head[0], L, 400, 84, { font: HEAD, weight: 400 });
-    text(head[1], L, 500, 84, { font: HEAD, weight: 400 });
-    // 왼쪽: 기사
-    const best = Object.entries(trust).sort((a, b) => b[1] - a[1])[0];
+    const line = (x0, y0, x1, y1, w = 2, color = INK) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+    const tri = (x, y, up, color) => { c.fillStyle = color; c.beginPath(); if (up) { c.moveTo(x, y); c.lineTo(x + 28, y); c.lineTo(x + 14, y - 24); } else { c.moveTo(x, y - 24); c.lineTo(x + 28, y - 24); c.lineTo(x + 14, y); } c.fill(); };
+    const num = n => n.toLocaleString('en-US');
+    // 오늘 숫자
+    const earned = this.earned, sold = g.sold ?? 0, phase = police?.phase ?? 0;
+    const ids = Object.keys(trust), avg = o => ids.length ? Math.round(ids.reduce((a, id) => a + (o[id] ?? 0), 0) / ids.length) : 0;
+    const tNow = avg(trust), tDiff = tNow - avg(this.trust0 ?? {});
+    const heat = () => Math.round(Math.min(1, ((police?.phase ?? 0) * 60 + (police?.suspicion ?? 0)) / 180) * 100);
+    const pNow = heat(), pDiff = pNow - (this.heat0 ?? 0);
     const NAME = { junk: '고물상 주인', food: '음식점 아주머니', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인' };
-    const QUOTE = { junk: '그 수리점 양반, 손재주 하나는 성채 제일이지.', food: '고장 난 거 맡기면 그날 바로 고쳐 줘. 고마운 사람이야.',
-      dealer: '조용한 사람이 좋아. 쓸데없는 걸 안 묻거든.', clinic: '우리 기계도 몇 번 살려 줬지요.', gamble: '돈 냄새 나는 사람이야. 나쁘지 않아.' };
+    const moved = ids.map(id => [id, (trust[id] ?? 0) - (this.trust0?.[id] ?? 0)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+    const wa = w => w + (hasBatchim(w) ? '과' : '와');
+    // 제목: 오늘 있었던 일에 따라 (한자는 index.html Noto Serif TC text= 에 있어야 함)
+    const H1 = final ? ['幫會翻臉', '城寨風聲鶴唳', '조직이 등을 돌렸다 ····성채에 찬바람이 분다']
+      : phase >= 2 ? ['差館加派人手', '巡查修理舖', '경찰, 수리점 일대 순찰 강화 ····“총기 흔적 쫓는다”']
+      : phase === 1 ? ['便衣探員現身', '城寨小巷', '성채 골목에 사복 경찰 ····수상한 가게를 지켜본다']
+      : sold >= 2 ? ['來歷不明槍械', '流入城寨', '출처 모를 총기가 ····성채 뒷골목에 돈다']
+      : tDiff > 0 ? ['街坊守望相助', '城寨一片太平', '이웃끼리 서로 돌봐 ····구룡성채는 오늘도 조용']
+      : ['城寨一日', '平安無事', '성채의 하루 ····별일 없이 저물다'];
+    // 머리
+    const d = new Date(1984, 6, 12 + this.day), WD = '日一二三四五六';
+    text('九龍晚報 KOWLOON EVENING POST', 265, 388, 32, { font: SEAL, weight: 900 });
+    text(`1984年 7月 ${d.getDate()}日 星期${WD[d.getDay()]} · 第${3125 + this.day}號`, 1862, 382, 31, { font: SEAL, weight: 900, align: 'right' });
+    line(263, 396, 1878, 396, 2.5); line(263, 401, 1878, 401, 1);
+    c.font = `900 30px ${SEAL}`; const tag = `第${this.day}日 結算`, tw = c.measureText(tag).width;
+    c.fillStyle = '#97140d'; c.fillRect(263, 430, tw + 34, 40);
+    text(tag, 280, 461, 30, { font: SEAL, weight: 900, color: '#fff' });
+    text(`${H1[0]} ${H1[1]}`, 262, 574, 96, { font: SEAL, weight: 900, max: 1610 });
+    text(H1[2], 268, 622, 31, { font: MY, weight: 700, gap: 5, max: 1600 });
+    line(265, 661, 1878, 661, 2);
+    // 本日結算 + 세 칸
+    const w1 = (c.font = `900 34px ${SEAL}`, c.measureText('本日結算  ').width), w2 = (c.font = `600 22px ${MY}`, c.measureText('오늘의 결산').width);
+    const cx0 = 1078 - (w1 + w2) / 2;
+    text('本日結算', cx0, 718, 34, { font: SEAL, weight: 900 }); text('오늘의 결산', cx0 + w1, 716, 22, { font: MY, weight: 600 });
+    c.strokeStyle = INK; c.lineWidth = 2.5; c.strokeRect(271, 757, 1611, 304); line(808, 757, 808, 1061, 2.5); line(1346, 757, 1346, 1061, 2.5);
+    const box = (bx, han, ko, big, small, diff, good, note, noteColor) => {
+      const hw = text(han, bx + 33, 826, 37, { font: SEAL, weight: 900 });
+      text(ko, bx + 33 + hw + 18, 820, 22, { font: MY, weight: 600 });
+      let x = bx + 33;
+      if (small === '₩') { x += text('₩', x, 934, 34, { weight: 700 }) + 14; }
+      x += text(big, x, 936, 92, { weight: 700 });
+      if (small && small !== '₩') text(small, x + 20, 936, 44, { weight: 700 });
+      const up = diff >= 0, col = up === good ? CYAN : RED;
+      if (diff !== null) { tri(bx + 35, 1002, up, col); text(num(Math.abs(diff)), bx + 76, 1002, 26, { weight: 500, color: good === up ? INK : RED }); }
+      if (note) text(note, bx + 30, 1038, 22, { font: MY, weight: 600, color: noteColor ?? GREY, max: 470 });
+    };
+    const yest = this.prevEarned ?? 0;
+    box(271, '今日收入', '번 돈', num(earned), '₩', earned - yest, true,
+      met ? `목표 ${won(this.goal)} 달성` : `목표 ${won(this.goal)} 미달 · 조직 경고 +1`, met ? GREY : RED);
+    box(808, '街坊信任', '이웃 신뢰', `${tNow} /`, '100', tDiff, true,
+      moved && moved[1] > 0 ? `${wa(NAME[moved[0]])} 가까워짐` : moved && moved[1] < 0 ? `${wa(NAME[moved[0]])} 멀어짐` : '');
+    box(1346, '差館注意', '경찰 의심도', `${pNow} /`, '100', pDiff, false, '');
+    if (phase >= 1) {                                        // 경찰 도장
+      c.save(); c.translate(1752, 988); c.rotate(-0.21);
+      c.strokeStyle = RED; c.lineWidth = 4; c.strokeRect(-102, -32, 204, 64);
+      text(phase >= 2 ? '警戒 · 경계' : '留意 · 주의', 0, 13, 34, { font: SEAL, weight: 900, color: RED, align: 'center' });
+      c.restore();
+    }
+    // 왼쪽 기사
+    text(H1[0], 275, 1124, 39, { font: SEAL, weight: 900, gap: 4 });
     const body = [
-      `${DAYS.date(this.day)}, 구룡성채 골목은 오늘도 붐볐다.`,
-      phase >= 1 ? '경찰은 최근 성채 안에서 불법 총기가 돈다는' : '골목 상인들은 저마다 하루 장사를 마쳤다.',
-      phase >= 1 ? '제보를 받고 수리점들을 살피고 있다고 밝혔다.' : '라디오 수리점에도 손님이 끊이지 않았다.',
-      best && best[1] >= 40 ? `${NAME[best[0]]}은 “${QUOTE[best[0]]}”` : '한 주민은 “요즘 골목이 뒤숭숭하다”고 말했다.',
-      best && best[1] >= 40 ? '라고 말했다.' : '',
-    ].filter(Boolean);
-    body.forEach((t, i) => text(t, L, 610 + i * 52, 34, { weight: 500, max: 900 }));
-    // 오른쪽: 오늘의 장부
-    const bx = 1180, by = 560, bw = R - bx, bh = 770;
-    c.strokeStyle = INK; c.lineWidth = 4; c.strokeRect(bx, by, bw, bh);
-    text('오늘의 장부', bx + bw / 2, by + 70, 46, { font: HEAD, weight: 400, align: 'center' });
-    c.fillRect(bx + 40, by + 95, bw - 80, 2);
-    const avg = Object.values(trust).length ? Math.round(Object.values(trust).reduce((a, b) => a + b, 0) / Object.values(trust).length) : 0;
-    const rows = [['번 돈', won(this.earned)], ['조립한 총', `${g.made ?? 0}정`], ['판 총', `${sold}정`], ['고친 물건', `${this.fixed}건`],
-      ['조직 신뢰', `${g.trust} · 경고 ${g.warnings}/${RULES.maxWarnings}`], ['이웃 신뢰(평균)', `${avg}%`], ['경찰', police?.name ?? '평시']];
-    rows.forEach(([k, v], i) => { const y = by + 160 + i * 62; text(k, bx + 50, y, 34, { weight: 500 }); text(v, bx + bw - 50, y, 36, { weight: 700, align: 'right' }); });
-    // 목표 도장
-    const sy = by + bh - 90;
-    text(`목표 ${won(this.goal)}`, bx + 50, sy + 12, 34, { weight: 600 });
-    c.save(); c.translate(bx + bw - 150, sy); c.rotate(-0.18);
-    c.strokeStyle = met ? '#1d6b6b' : '#c8281e'; c.fillStyle = c.strokeStyle; c.lineWidth = 7;
-    c.strokeRect(-115, -50, 230, 100);
-    c.font = `400 60px ${HEAD}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(met ? '달성' : '미달', 0, 4);
-    c.restore();
-    // 왼쪽 아래: 수리점 광고 (빈 칸 채움)
-    const ax = L, ay = 930, aw = 880, ah = 230;
-    c.lineWidth = 3; c.strokeRect(ax, ay, aw, ah); c.strokeRect(ax + 10, ay + 10, aw - 20, ah - 20);
-    text('電器修理', ax + 40, ay + 110, 72, { font: SEAL, weight: 900 });
-    text('라디오 · 선풍기 · 전화기 · 텔레비전', ax + 380, ay + 92, 30, { weight: 700 });
-    text('무엇이든 그날 고쳐 드립니다', ax + 380, ay + 140, 30, { weight: 500 });
-    text('구룡성채 7층 수리점', ax + 380, ay + 188, 26, { weight: 500, color: '#4a4339' });
-    if (!met) text(`조직 경고 +1 · 조직 신뢰 -${DAYS.missTrust}`, L, 1240, 34, { weight: 700, color: '#a3241b' });
-    // 내일 예고
-    if (!final) text(`내일(${this.day + 1}일차) 목표 ${won(DAYS.goal(this.day + 1))} · 전화가 더 자주 울린다`, L, 1300, 32, { weight: 600, color: '#4a4339' });
+      `${this.day}일째 밤, 7층 골목 수리점은 오늘 ${won(earned).replace(/\s/g, '')}을 벌었다.`,
+      tDiff > 0 ? `이웃들의 발길이 잦아지며 신뢰가 ${tDiff} 올랐다.` : tDiff < 0 ? `이웃들의 발길이 뜸해지며 신뢰가 ${-tDiff} 떨어졌다.` : '이웃들은 별말 없이 제 할 일을 했다.',
+      phase >= 2 ? '경찰이 수리점 앞을 몇 번이고 서성였다는 이야기가 돈다.' : phase === 1 ? '순찰 경관이 평소보다 자주 계단을 오르내렸다는 이야기가 돈다.'
+        : pDiff > 0 ? '골목 어귀에서 낯선 사람이 가게를 기웃거렸다고 한다.' : '오늘 밤 골목은 조용했다.',
+    ];
+    body.forEach((t, i) => text(t, 268, 1170 + i * 35, 25, { font: MY, weight: 600, color: GREY, gap: 6, max: 960 }));
+    text('-本報記者 九龍城報道-', 1215, 1302, 23, { font: SEAL, weight: 900, color: GREY, align: 'right', gap: 3 });
+    line(1272, 1105, 1272, 1405, 1.5);
+    // 오른쪽 收支明細
+    const hw = text('收支明細', 1302, 1122, 37, { font: SEAL, weight: 900, gap: 4 });
+    text('수입 내역', 1302 + hw + 18, 1116, 22, { font: MY, weight: 600 });
+    line(1310, 1150, 1885, 1150, 2.5);
+    const inc = Object.entries(g.income ?? {}).sort((a, b) => b[1].sum - a[1].sum);
+    const gotSum = inc.reduce((a, [, r]) => a + r.sum, 0), spent = Math.max(0, gotSum - earned);
+    const slots = spent ? 2 : 3;
+    let rows = inc.slice(0, slots).map(([k, r]) => [r.n > 1 ? `${k} ×${r.n}` : k, won(r.sum)]);
+    if (inc.length > slots) { const rest = inc.slice(slots - 1); rows = rows.slice(0, slots - 1); rows.push([`기타 ${rest.reduce((a, [, r]) => a + r.n, 0)}건`, won(rest.reduce((a, [, r]) => a + r.sum, 0))]); }
+    if (spent) rows.push(['쓴 돈 (총알·뇌물 등)', '−' + won(spent)]);
+    if (!rows.length) rows.push(['수입 없음', won(0)]);
+    rows.forEach(([k, v], i) => {
+      const y = 1202 + i * 63;
+      text(k, 1312, y, 26, { weight: 400, max: 360 }); text(v.replace(/\s/g, ''), 1876, y, 26, { weight: 400, align: 'right' });
+      line(1310, y + 13, 1885, y + 13, 1, '#8d877e');
+    });
+    text('합계', 1312, 1390, 26, { weight: 700 }); text(won(earned).replace(/\s/g, ''), 1883, 1390, 27, { weight: 700, align: 'right' });
+    line(265, 1416, 1880, 1416, 2.5);
+    text('城寨消息 · 只供參考', 282, 1450, 23, { font: SEAL, weight: 900, gap: 3 });
+    if (!final) text(`내일(${this.day + 1}일차) 목표 ${won(DAYS.goal(this.day + 1))} · 전화가 더 자주 울린다`, 1878, 1450, 22, { font: MY, weight: 600, color: GREY, align: 'right' });
     c.restore();
     // 아래 안내 띠 (신문 밖, 체포 신문과 같은 모양)
     const key = this.env.vr?.() ? '방아쇠' : '[R] 키 또는 클릭';

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { sound, won } from './ui.js';
 
-export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5,
+export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5, tubeHold: { '독아': 0.37 },
   handScale: { '견혈': 0.85, '산주': 0.6, '홍곤': 0.65, '독아': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
   ammo: 6, refill: 20000, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
@@ -26,6 +26,13 @@ export function poseInHand(obj) {
   const len = box.max.x - box.min.x, hgt = box.max.y - box.min.y, long = len * obj.scale.x > 0.6;
   // 손잡이 자리. 긴 총(소총·기관단총)은 가운데를 쥐고 총구를 살짝 들어 개머리판이 팔뚝 아래로 지나가게 한다
   const hold = new THREE.Vector3(box.max.x - (long ? GUNPLAY.longHold : 0.22) * len, box.min.y + (long ? GUNPLAY.longY : 0.25) * hgt, (box.min.z + box.max.z) / 2);
+  // 옆으로 튀어나온 탄창(스텐) 때문에 상자 가운데가 몸통에서 벗어나므로, 좌우는 몸통 부품의 가운데로
+  const part = name => { let r = null; obj.traverse(o => { if (!r && o.name === name) r = o; }); if (!r) return null; const pb = new THREE.Box3();
+    r.traverse(o => { if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); pb.union(b.copy(o.geometry.boundingBox).applyMatrix4(inv.clone().multiply(o.matrixWorld))); } });
+    return pb.isEmpty() ? null : pb; };
+  const body = part('몸통'); if (body) hold.z = (body.min.z + body.max.z) / 2;
+  const tube = GUNPLAY.tubeHold[obj.userData.code];   // 손잡이 없는 기관단총(스텐): 몸통 관 뒤쪽(방아쇠 뭉치 자리)을 주먹으로 감싼다
+  if (tube && body) { hold.x = box.max.x - tube * len; hold.y = (body.min.y + body.max.y) / 2; }
   if (!long) {                                     // 권총·리볼버: 뒤쪽 아래 손잡이 덩어리의 가운데를 주먹 가운데에
     const g = new THREE.Box3(), v = new THREE.Vector3(), cut = box.min.y + 0.45 * hgt, mid = (box.min.x + box.max.x) / 2;
     obj.traverse(o => {
@@ -33,7 +40,7 @@ export function poseInHand(obj) {
       const m = inv.clone().multiply(o.matrixWorld), pos = o.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); if (v.y < cut && v.x > mid) g.expandByPoint(v); }
     });
-    if (!g.isEmpty()) { g.getCenter(hold); hold.z = (box.min.z + box.max.z) / 2; }
+    if (!g.isEmpty()) { const z = hold.z; g.getCenter(hold); hold.z = z; }
   }
   obj.rotation.set(long ? GUNPLAY.longPitch : GUNPLAY.pitch, -Math.PI / 2, 0, 'XYZ');
   const palm = new THREE.Vector3(-0.025 * side, 0.042, 0.034);  // 주먹 구멍 (엄지가 위인 손 HANDS.gunRoll·gunTilt 기준, 12/6 시험 화면으로 맞춤). 오른손은 손바닥이 -X 쪽
