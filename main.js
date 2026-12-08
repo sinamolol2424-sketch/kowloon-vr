@@ -127,6 +127,34 @@ function bakedMaterial(m, mesh) {
   return lit;
 }
 
+// 12/9 팀: 수리점 한가운데 바닥 공구 상자에 몸이 끼임 → 지우고 그 자리를 걸을 수 있게 (유니티에서도 뺌, 건물을 다시 구우면 원래 없음)
+// 12/9 팀: 음식점 뒷문 밖 8번 뒷골목의 쓰레기봉투·상자·에어컨·화분·종이 더미가 길을 막음 → 지우고 골목 바닥을 메움
+const CUT = [
+  { mesh: /^z7_metal_tool_chest$/, min: [-1.05, 21.5, -6.1], max: [-0.27, 22.4, -5.48], floor: [-0.66, -5.79], half: [0.45, 0.36] },
+  { mesh: /^z7_(AC_Unit|Cardboard|Plant|Plastic_Red|TrashBag|Paint_Cream)$/, min: [5.0, 21.5, -20.62], max: [7.65, 22.8, -18.6], floor: [6.3, -19.6], half: [1.05, 0.8] },
+  { mesh: /^z7_door_6_Door_Dark$/, min: [4.3, 21.5, -21.7], max: [5.75, 23.6, -20.5], floor: [4.78, -21.75], along: [-0.65, -1.7], half: [1.0, 0.42] },   // 골목 끝 문 → 그 너머 사다리까지
+];
+const LAMP_SHADE = [0.42, 0.03, 0.02];
+function cutProps(root) {
+  const v = new THREE.Vector3();
+  root.traverse(o => {
+    const c = o.isMesh && CUT.find(c => c.mesh.test(o.name));
+    if (!c) return;
+    const g = o.geometry, pos = g.attributes.position, idx = g.index;
+    const inBox = i => { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); return v.x >= c.min[0] && v.x <= c.max[0] && v.y >= c.min[1] && v.y <= c.max[1] && v.z >= c.min[2] && v.z <= c.max[2]; };
+    const n = idx ? idx.count : pos.count;
+    let cut = 0;
+    for (let t = 0; t < n; t += 3) {
+      const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, d = idx ? idx.getX(t + 2) : t + 2;
+      if (!(inBox(a) && inBox(b) && inBox(d))) continue;
+      if (idx) { idx.setX(t + 1, a); idx.setX(t + 2, a); } else { for (const k of [b, d]) pos.setXYZ(k, pos.getX(a), pos.getY(a), pos.getZ(a)); }
+      cut++;
+    }
+    if (idx) idx.needsUpdate = true; else pos.needsUpdate = true;
+    g.computeBoundingSphere();
+  });
+}
+
 async function load() {
   map = await (await fetch('assets/map.json')).json();
   // Unity 에서는 몸으로 지나가지만 NavMesh 가 끊긴 곳: 6층 기는 덕트(높이 0.9 m), 주방 ↔ 8번 뒷골목 뒷문(음식점 주인 문)
@@ -138,6 +166,7 @@ async function load() {
   strip([-7.2, 0], [0, 1], 4.4, 0.55, 18.02);
   strip([7.7, -16.86], [0.848, -0.53], 0.7, 1.4, 21.6);
   strip([6.37, -18.98], [-2.66, -4.24], 2.6, 0.45, 21.6);       // 8번 뒷골목 안 (쓰레기봉투 사이) → 끝벽 출구
+  for (const c of CUT) strip(c.floor, c.along ?? [1, 0], c.half[0], c.half[1], 21.6);      // 지운 소품 자리 바닥 메우기
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(map.floor.flat(), 3));
   floor = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
@@ -175,6 +204,9 @@ async function load() {
   const loadOne = loader.loadAsync.bind(loader);
   loader.loadAsync = (...a) => loadOne(...a).finally(() => { got++; if ($('play').disabled) stage(`사람·물건 불러오는 중 · ${got}개`, 96 + 4 * (1 - Math.exp(-got / 8))); });
   stage('사람·물건 불러오는 중', 96);
+  shop.scene.traverse(o => { if (o.isMesh && o.material.name === 'LampShade') o.material.color.setRGB(...LAMP_SHADE); });   // 공개판 대신 등(갓) = 마작 탁자의 빨간 등 색
+  shop.scene.updateMatrixWorld(true);
+  cutProps(shop.scene);
   shop.scene.traverse(o => { if (o.isMesh) { o.userData.baseName = o.material.name; o.material = bakedMaterial(o.material, o); o.matrixAutoUpdate = false; o.updateMatrix(); } });
   // 문짝 (door_번호_재질): 원점이 경첩. 사람이 다가가면 저절로 열린다
   shop.scene.traverse(o => {
