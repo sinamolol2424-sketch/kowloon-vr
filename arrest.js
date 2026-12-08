@@ -162,6 +162,14 @@ export class Arrest {
     this.shake = 0;
   }
   get active() { return !!this.state && this.state !== 'paper'; }
+  /** 체포가 아닌 신문(하루 결산)을 같은 판에 띄운다. draw(ctx) 가 캔버스 전체를 그린다 */
+  showPaper(draw) {
+    this.reset();
+    this.state = 'paper'; this.t = 0; this.text = '';
+    draw(this.canvas.getContext('2d'));
+    this.tex.needsUpdate = true;
+    this.board.visible = true;
+  }
   get paper() { return this.state === 'paper'; }
 
   /** 경찰이 붙잡았을 때 (police.setOver('체포', …) 대신) */
@@ -294,9 +302,9 @@ export class Arrest {
         this.flash.material.color.set(0xffffff);
         this.flash.material.opacity = 1;          // 범인 사진 플래시
         sound('snap');
+        this.end(this.text);                        // 먼저 끝내야(전과가 올라가야) 신문 아래 띠가 맞다
         this.drawPaper();
         this.board.visible = true;
-        this.end(this.text);
       }
     }
     if (this.state !== 'cuff' && this.flash.material.opacity > 0) this.flash.material.opacity = Math.max(0, this.flash.material.opacity - dt * 1.6);
@@ -415,7 +423,7 @@ export class Arrest {
   drawPaper() {
     const g = this.game, c = this.canvas.getContext('2d');
     const d = { reason: this.text, shots: this.police.shots ?? 0, made: g.made ?? 0, sold: g.sold ?? 0, money: g.money ?? 0,
-      time: g.time ?? 0, trust: this.repair?.trust ?? {}, place: this.place?.() ?? '' };
+      time: g.time ?? 0, trust: this.repair?.trust ?? {}, place: this.place?.() ?? '', again: this.again?.() };
     this.story = drawNewspaper(c, d, this.kit);
     this.tex.needsUpdate = true;
     if (!this.kit) loadPaper().then(k => { this.kit = k; if (this.state === 'paper') { drawNewspaper(c, { ...d }, k); this.tex.needsUpdate = true; } });

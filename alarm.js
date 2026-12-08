@@ -4,9 +4,14 @@
 import * as THREE from 'three';
 
 export const ALARM = {
-  near: 7,          // 이 거리(m) 안에 경찰이 오면
-  reset: 12,        // 이만큼 멀어져야 같은 경찰로 다시 뜬다
+  // 12/9 팀: 평소엔 안 띄움. ① 경찰이 작업실 가까이 올 때 ② 급습 중 경찰이 계단으로 내 층에 오거나 가까이 붙을 때만
+  work: 7,          // 작업실(7층 작업실·6층 비밀 작업실)에서 이 거리(m) 안
+  near: 7,          // 급습 중 나와 같은 층 이 거리 안
+  stairs: 16,       // 급습 중 계단으로 내 층에 올라온 경찰이 이 거리 안
+  reset: 4,         // 조건에서 이만큼 더 멀어져야 같은 경찰로 다시 뜬다
   gap: 20,          // 한 번 뜬 뒤 최소 간격(초)
+  raidGap: 10,      // 급습 중 최소 간격
+  raidQuiet: 5,     // 급습 시작 뒤 급습 창이 보이는 동안은 안 띄움
   time: 3.6,        // 보이는 시간
   blinks: 3,        // 깜박임 횟수
   text: 'POLICE IN VICINITY - 경찰이 인근까지 도달했습니다',
@@ -31,14 +36,28 @@ export class PoliceAlarm {
   }
   show() { this.left = ALARM.time; this.t = 0; this.last = this.clock; this.mesh.visible = true; }
   hide() { this.left = 0; this.mesh.visible = false; }
-  /** me = 발 위치, cops = police.cops, quiet = 급습·체포·게임 끝 등 띄우지 않을 때, vr = 헤드셋 */
-  tick(dt, me, cops, quiet, vr) {
+  /** me = 발 위치, cops = police.cops, quiet = 체포·게임 끝 등 띄우지 않을 때, vr = 헤드셋, raid = 급습 중, work = 작업실 자리들 */
+  tick(dt, me, cops, quiet, vr, raid = false, work = []) {
     this.clock += dt;
-    if (quiet) { this.hide(); return; }
+    if (quiet) { this.hide(); this.raidT = 0; return; }
+    this.raidT = raid ? (this.raidT ?? 0) + dt : 0;
+    const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), same = (a, b) => Math.abs(a.y - b.y) < 1.5;
     for (const cop of cops ?? []) {
-      const p = cop.pos, same = Math.abs(p.y - me.y) < 1.5, d = Math.hypot(p.x - me.x, p.z - me.z);
-      if (!same || d > ALARM.reset) { this.warned.delete(cop); continue; }
-      if (d < ALARM.near && !this.warned.has(cop)) { this.warned.add(cop); if (this.clock - this.last > ALARM.gap) this.show(); }
+      const p = cop.pos;
+      let d = Infinity, lim = 0;                    // 조건까지 거리와 기준
+      if (raid) {
+        const climbed = cop.alarmY !== undefined && !same({ y: cop.alarmY }, me) && same(p, me);   // 방금 내 층으로 올라옴/내려옴
+        if (climbed) cop.alarmStair = 3;
+        cop.alarmStair = Math.max(0, (cop.alarmStair ?? 0) - dt);
+        if (same(p, me)) { d = flat(p, me); lim = cop.alarmStair > 0 ? ALARM.stairs : ALARM.near; }
+      } else for (const w of work) if (w && same(p, w)) { d = Math.min(d, flat(p, w)); lim = ALARM.work; }
+      cop.alarmY = p.y;
+      if (d > lim + ALARM.reset) { this.warned.delete(cop); continue; }
+      if (d < lim && !this.warned.has(cop)) {
+        this.warned.add(cop);
+        if (raid && this.raidT < ALARM.raidQuiet) continue;
+        if (this.clock - this.last > (raid ? ALARM.raidGap : ALARM.gap)) this.show();
+      }
     }
     if (this.left <= 0) return;
     this.left -= dt; this.t += dt;

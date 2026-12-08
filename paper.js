@@ -168,6 +168,6 @@ export function drawNewspaper(c, d, k) {
   c.fillStyle = 'rgba(12,11,10,.92)'; c.fillRect(W * 0.12, H + 12, W * 0.76, bar - 24);     // UI 규칙: 검은 판 + 청록 왼쪽 띠
   c.fillStyle = '#28f1f1'; c.fillRect(W * 0.12, H + 12, 14, bar - 24);
   c.fillStyle = '#f1ebdf'; c.textAlign = 'center'; c.font = `700 52px ${FONT}`;
-  c.fillText(PAPER.again, W / 2, H + bar / 2 + 18);
+  c.fillText(d.again ?? PAPER.again, W / 2, H + bar / 2 + 18, W * 0.72);
   return s;
 }

@@ -38,13 +38,13 @@ export class Game {
     this.reset();
   }
 
-  /** keep = 자금은 남기고 다시 (체포·탈출) */
+  /** keep = 자금·조직 신뢰·경고는 남기고 다시 (다음 날·같은 날 다시) */
   reset(keep = false) {
     for (const c of this.customers) c.remove();
     this.customers = [];
     this.money = keep ? this.money : 0;
-    this.trust = 60;
-    this.warnings = 0;
+    this.trust = keep ? this.trust ?? 60 : 60;          // 하루가 바뀌어도 조직 신뢰·경고는 이어진다 (12/9 하루 진행)
+    this.warnings = keep ? this.warnings ?? 0 : 0;
     this.sold = 0;
     this.made = 0;
     this.time = 0;

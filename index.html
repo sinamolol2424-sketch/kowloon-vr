@@ -88,15 +88,24 @@
   /* ---------- 게임 화면 (PC) ---------- */
   #where { position: fixed; left: 22px; top: 18px; padding: 8px 14px 8px 12px; background: var(--panel); border-left: 4px solid var(--cyan); font: 400 18px var(--ko); }
   #status { position: fixed; right: 24px; top: 16px; text-align: right; display: grid; justify-items: end; gap: 4px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
-  #status .money { font: 30px var(--en); }
-  #status .info { font-size: 14px; color: rgba(233,226,211,.8); white-space: pre; }
+  #status .day { display: flex; align-items: baseline; gap: 14px; }
+  #status .day .d { font: 15px var(--en); letter-spacing: .2em; color: var(--dim); }
+  #status .day .t { font: 34px var(--en); }
+  #status .day .t.late { color: #ff5a4a; }
+  #status .goal { display: grid; justify-items: end; gap: 3px; margin-bottom: 8px; }
+  #status .goal .bar { width: 210px; height: 5px; background: rgba(233,226,211,.18); }
+  #status .goal .fill { height: 100%; background: rgba(233,226,211,.85); }
+  #status .goal .fill.done { background: var(--cyan); }
+  #status .goal .cap { font-size: 12px; color: var(--dim); }
+  #status .money { font: 19px var(--en); margin-top: 10px; }
+  #status .info { font-size: 12px; color: rgba(233,226,211,.8); white-space: pre; }
   #status .cop { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
   #status .cop .en { font: 11px var(--en); letter-spacing: .25em; color: var(--dim); margin-right: 8px; }
   #status .seg { width: 40px; height: 7px; background: rgba(233,226,211,.2); }
   #status .seg.on { background: var(--red); }
   #status .phase { font-size: 13px; color: var(--dim); }
   #status .phase.bad { color: #ff5a4a; }
-  #status .todo { margin-top: 6px; padding: 6px 12px; background: var(--panel); border-right: 4px solid var(--cyan); color: var(--cyan); text-shadow: none; }
+  #status .todo { margin-top: 2px; font-size: 16px; padding: 6px 12px; background: var(--panel); border-right: 4px solid var(--cyan); color: var(--cyan); text-shadow: none; }
   #hint, #toast { width: max-content; max-width: 90vw; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 12px 22px 12px 24px; background: var(--panel); border-left: 5px solid rgba(233,226,211,.5); color: var(--paper); }
   #toast { bottom: 140px; }   /* 알림은 행동 안내 위에 따로 (12/9: 알림이 [E] 셔터 올리기를 가림) */
   #hint[data-kind="good"], #toast[data-kind="good"] { border-left-color: var(--cyan); }

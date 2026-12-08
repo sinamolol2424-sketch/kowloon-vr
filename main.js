@@ -15,6 +15,7 @@ import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
 import { PoliceAlarm } from './alarm.js';
 import { TrustPanel } from './trust.js';
+import { Days } from './days.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
@@ -253,7 +254,7 @@ async function load() {
     trustOf: id => repair?.trust?.[id],
     addTrust: (id, n) => { if (repair?.trust?.[id] !== undefined) repair.addTrust(id, n); },
   });
-  repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); }, onFixed: name => repairedPanel.userData.show(name) });
+  repair = new Repair({ scene, loader, solid, game, police, street, shutter, say, feet, grabbables, eye: () => camera.getWorldPosition(new THREE.Vector3()), buzz: (s, ms) => { for (const h of hands) buzz(h, s, ms); }, onFixed: name => { repairedPanel.userData.show(name); days.fixed++; } });
   police.friends = () => repair.friends();
   guns = new Guns({
     scene, camera, bench, police, game, say, hands, feet,
@@ -269,7 +270,7 @@ async function load() {
   arrest = new Arrest({
     hands: handModels, cuffKit, copHand, scene, camera, game, police, repair, say, feet, place: () => placeName(feet()), ground: p => groundAt(p, 1.5), xr: () => renderer.xr.isPresenting,
     buzz: (k, ms) => { for (const h of hands) buzz(h, k, ms); },
-    end: text => game.end(text, '체포', false),
+    end: text => { days.onArrest(); game.end(text, '체포', false); },
     onFree: () => {                                 // 뿌리쳤다: 경찰이 잠깐 비틀거리고, 급습이 아니었으면 급습이 시작된다
       say('뿌리쳤다! 도망쳐!', 'good');
       if (police.raid) for (const c of police.cops) c.pause = 3;
@@ -362,20 +363,36 @@ async function takeFromVault(give) {
 }
 /** 처음부터 다시 */
 function restart() {
+  // 하루 진행: 결산·탈출 → 다음 날, 체포 → 같은 날 다시(벌), 게임 오버·전과 3범 → 처음부터
+  const o = game.over, t = o?.title;
+  const mode = !o || days.final || t === '게임 오버' ? 'full' : t === '체포' ? 'redo' : 'next';
+  const stock = mode === 'next' ? [...game.stock] : [];       // 다음 날로는 보관함 총을 가져간다
   arrest?.reset();
   guns?.reset();
   for (const g of [...grabbables]) removeItem(g);
   held = heldPart = null;
   for (const h of hands) h.held = h.part = null;
   bench.clear();
-  const keepRun = game.over?.title !== '게임 오버' && !!game.over;
+  const keepRun = mode !== 'full';
   game.reset(keepRun);
+  if (mode === 'next') { game.stock = stock; game.showVault(); }
+  if (mode === 'redo') { days.punish(); game.showVault(); }
   police.reset();
+  if (mode === 'redo') police.set(1);                        // 같은 날 다시: 경찰이 감시부터
   help?.stop();
   placeCard.hide(); posters.hide(); lastPlace = '';
   street.reset();
   repair.reset(keepRun);
-  fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); });
+  trustPanel.close();
+  days.begin(mode);
+  fadeTo(() => { goTo(new THREE.Vector3(...map.spawn)); settle(); say(days.startText(mode), mode === 'redo' ? 'bad' : 'good'); });
+}
+/** 하루가 끝남: 결산 신문 (체포 신문과 같은 판). [R]·클릭·방아쇠로 다음 날 */
+function endDay() {
+  const r = days.finish();
+  game.end(r.final ? '조직이 등을 돌렸다' : '하루가 끝났다', '결산', !r.final);
+  trustPanel.close();
+  arrest.showPaper(c => days.drawLedger(c, r));
 }
 /** 처음 들어갈 때: 셔터가 내려진 채 오프닝 → 셔터를 올리며 시작 → 첫 손님(고물상 주인) 튜토리얼 → 끝나면 조직 전화 (12/8 교수님 피드백) */
 function begin() {
@@ -387,6 +404,8 @@ function begin() {
 }
 function afterIntro() {
   if (shutter?.isDown && !police.raid) shutter.toggle();
+  days.begin('full', true);
+  if (arrest) arrest.again = () => days.arrestLine();
   lastPlace = '';
   repair.begin();
   repair.tutorial(skipped => { if (skipped || game.over) return; game.nextCall = 6; say('카운터 전화가 곧 울립니다 · 조직의 일', 'good'); });
@@ -916,6 +935,7 @@ const intro = new Intro(camera);                  // 오프닝 (1984 九龍城�
 const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 이름표
 const posters = new Posters(scene, camera);       // 골목 벽보 (가까이서 보면 뜻)
 let started = false, lastPlace = '';
+const days = new Days({ get game() { return game; }, get repair() { return repair; }, get police() { return police; }, vr: () => renderer.xr.isPresenting });   // 하루 진행 (12/9)
 const trustPanel = new TrustPanel({ camera, get repair() { return repair; }, get game() { return game; }, vr: () => renderer.xr.isPresenting });   // 이웃 신뢰도 창 (B / 오른손 A, 12/9)
 const policeAlarm = new PoliceAlarm(camera);      // 경찰 인근 도달 경고 (팀 Figma, 12/9)
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
@@ -972,20 +992,40 @@ overPanel.renderOrder = 997;
 camera.add(overPanel);
 function drawStatus() {
   const money = won(game.money);
-  wrist.userData.set([{ text: money, size: 62, bold: true }, { text: `신뢰도 ${game.trust} · 경고 ${game.warnings}/3 · 경찰 ${police.name}`, size: 34, color: police.phase > 1 ? '#ff7b5c' : undefined }, { text: game.todo(), size: 36, color: '#28f1f1' }, { text: (guns?.owned ? `권총 ${guns.ammo}발 · ` : '') + (police.raid ? `오른손 A = 경찰 매수 ${won(POLICE.bribe)}` : 'X 설정'), size: 28, color: '#8f8169' }]);
-  { const st = $('status'), el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };   // 06 오른쪽 위 상태
-    const info = el('info', `조직 신뢰 ${game.trust}   ·   경고 ${game.warnings}/3${guns?.owned ? `   ·   권총 ${guns.ammo}발${guns.drawn ? ' (손)' : ' (허리 · Q)'}` : ''}`);
-    const cop = el('cop', ''); cop.append(el('en', 'POLICE'), ...[1, 2, 3].map(i => el(i <= police.phase ? 'seg on' : 'seg', '')));
-    const phase = el('phase', `${police.name} · 의심도 ${police.suspicion}${police.raid && !police.bribed ? ` · [G] 매수 ${won(POLICE.bribe)}` : ''}`);
-    if (police.phase > 0) phase.classList.add('bad');
-    const key = [money, info.textContent, police.phase, phase.textContent, game.todo()].join('|');
-    if (st.dataset.key !== key) { st.dataset.key = key; st.replaceChildren(el('money', money), info, cop, phase); if (game.todo()) st.append(el('todo', game.todo())); } }
+  // 위계 (12/9 팀: "정보가 너무 많고 다 같은 크기"): ① 오늘(일차·남은 시간·목표 막대) ② 할 일 ③ 돈 ④ 작은 줄(조직·경고·전과) + 경찰 칸
+  const dayOn = days.running, late = dayOn && days.left < 60, goalK = dayOn ? Math.min(1, days.earned / days.goal) : 0;
+  const small = [`조직 ${game.trust}`, `경고 ${game.warnings}/3`, days.strikes ? `전과 ${days.strikes}` : '', guns?.owned ? `권총 ${guns.ammo}발` : ''].filter(Boolean).join(' · ');
+  const copText = police.raid ? (police.bribed ? '급습 · 매수함' : `급습 · ${renderer.xr.isPresenting ? '오른손 A' : '[G]'} 매수 ${won(POLICE.bribe)}`) : police.phase ? police.name : '';
+  wrist.userData.set([
+    { text: dayOn ? `${days.day}일차  ${days.clock()}` : money, size: 58, bold: true, color: late ? '#ff7b5c' : undefined },
+    ...(dayOn ? [{ text: `${won(days.earned)} / ${won(days.goal)}`, size: 30, color: goalK >= 1 ? '#28f1f1' : '#a3a3a3' }] : []),
+    { text: game.todo(), size: 38, color: '#28f1f1' },
+    { text: `${dayOn ? money + ' · ' : ''}${small}${copText ? ' · ' + copText : ''}`, size: 26, color: police.phase ? '#ff7b5c' : '#8f8169' }]);
+  { const st = $('status'), el = (cls, text = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };   // 06 오른쪽 위 상태
+    const segK = i => i <= police.phase ? 1 : i === police.phase + 1 ? Math.min(1, police.suspicion / POLICE.perPhase) : 0;   // 다음 칸은 의심도만큼 차오름
+    const key = [days.day, dayOn && days.clock(), Math.round(goalK * 50), money, small, copText, police.phase, Math.round(segK(police.phase + 1) * 10), game.todo()].join('|');
+    if (st.dataset.key !== key) {
+      st.dataset.key = key;
+      const kids = [];
+      if (dayOn) {
+        const day = el('day'); day.append(el('d', `DAY ${String(days.day).padStart(2, '0')}`), el(late ? 't late' : 't', days.clock()));
+        const goal = el('goal'); const bar = el('bar'); const fill = el(goalK >= 1 ? 'fill done' : 'fill'); fill.style.width = `${goalK * 100}%`; bar.append(fill);
+        goal.append(bar, el('cap', `목표 ${won(days.earned)} / ${won(days.goal)}`));
+        kids.push(day, goal);
+      }
+      if (game.todo()) kids.push(el('todo', game.todo()));
+      kids.push(el('money', money));
+      const cop = el('cop'); cop.append(el('en', 'POLICE'), ...[1, 2, 3].map(i => { const sg = el(i <= police.phase ? 'seg on' : 'seg'); const k = segK(i); if (k > 0 && k < 1) sg.style.background = `linear-gradient(90deg, rgba(255,13,0,.55) ${k * 100}%, rgba(233,226,211,.2) ${k * 100}%)`; return sg; }));
+      kids.push(el('info', small), cop);
+      if (copText) kids.push(el('phase bad', copText));
+      st.replaceChildren(...kids);
+    } }
   const lost = game.over?.title === '게임 오버';
-  if (lost) gameOverPanel.userData.show({ text: game.over.text, money, sold: game.sold, key: renderer.xr.isPresenting ? 'TRIGGER' : '[R]' });
+  if (lost) gameOverPanel.userData.show({ text: `${game.over.text} · ${days.day}일 버팀`, money, sold: game.sold, key: renderer.xr.isPresenting ? 'TRIGGER' : '[R]' });
   else if (gameOverPanel.visible) gameOverPanel.userData.hide();
   overPanel.visible = !!game.over && !arrest?.paper && !lost;
   overPanel.position.y = game.over?.title === '탈출 성공' ? -0.3 : 0;   // 탈출이면 위에 탈출 창, 아래 작은 결과판
-  if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 42, bold: true }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 36, color: '#a3a3a3' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34, color: '#28f1f1' }]);
+  if (game.over?.title === '탈출 성공') overPanel.userData.set([{ text: game.over.text, size: 42, bold: true }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 36, color: '#a3a3a3' }, { text: `${renderer.xr.isPresenting ? '방아쇠' : '[R]'} — ${days.final ? '처음부터' : `${days.day + 1}일차 시작`}`, size: 34, color: '#28f1f1' }]);
   else if (game.over) overPanel.userData.set([{ text: game.over.title, size: 72, bold: true, color: game.over.win ? '#28f1f1' : '#ff7b5c' }, { text: game.over.text, size: 38 }, { text: `번 돈 ${money} · 판매 ${game.sold}건`, size: 36, color: '#a3a3a3' }, { text: renderer.xr.isPresenting ? '방아쇠를 당기면 다시 시작' : '[R] 다시 시작', size: 34, color: '#28f1f1' }], game.over.win ? '#28f1f1' : '#ff7b5c');
 }
 // VR 에서 바라보는 점 (키보드 F 를 썼을 때만)
@@ -1217,12 +1257,12 @@ renderer.setAnimationLoop(() => {
   if (game?.over || arrest?.active) raidPanel.userData.hide();
   if (game?.over || arrest?.active || intro.active || police?.raid) trustPanel.close();
   trustPanel.tick();
-  policeAlarm.tick(dt, feet(), police?.cops, !started || intro.active || !!game?.over || !!arrest?.active || !!police?.raid, renderer.xr.isPresenting);
+  policeAlarm.tick(dt, feet(), police?.cops, !started || intro.active || !!game?.over || !!arrest?.active, renderer.xr.isPresenting, !!police?.raid, game ? [game.lockerAt, game.vaultAt] : []);   // 평소엔 작업실 근처만, 급습 땐 계단·가까이 (12/9)
   if (map && floor && guide) {
     arrest?.tick(dt);
     { const cuffed = !!arrest?.fx.visible; for (const h of hands) h.grip.visible = !cuffed; }   // 수갑 장면에서는 수갑 찬 두 손만 (VR 손은 숨김)
     guns?.tick(dt);
-    if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active && !intro.active) { game.tick(dt); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
+    if (($('start').hidden || renderer.xr.isPresenting) && !arrest?.active && !intro.active) { game.tick(dt); if (!game.over && days.tick(dt)) endDay(); if (!game.over) { police.tick(dt); if (!game.over) street.tick(dt); if (!game.over) repair.tick(dt); } guide.tick(dt); }
     const up = rig.position.y > 20, outside = rig.position.z < -18.3 && !up;      // 뒷골목 지붕길에서는 건물이 다 보인다
     for (const k in zones) for (const o of zones[k]) o.visible = outside || k === 'za' || (k === 'z6' ? !up : up || o.userData.lid);   // 지하에서도 7층 바닥판(지하 천장)은 보인다
     routes.tick();
@@ -1274,5 +1314,5 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 load().catch(e => { $('load').textContent = '불러오지 못했어요: ' + e.message; console.error(e); });
-window.dev = { rig, camera, goTo, get posters() { return posters; }, get flyers() { return flyers; }, get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
+window.dev = { get days() { return days; }, trustPanel, rig, camera, goTo, get posters() { return posters; }, get flyers() { return flyers; }, get wallFade() { return wallFade; }, keepHeadInside, tickVR, levelView, get guns() { return guns; }, get arrest() { return arrest; }, tickFarPart, sitAtBench, get game() { return game; }, get police() { return police; }, get shutter() { return shutter; }, get street() { return street; }, get repair() { return repair; }, get guide() { return guide; }, zones, get nav() { return nav; }, begin, restart, takeFromVault, handOver, hold, panel, settings, wrist, attachWrist };
 window.game = { rig, camera, renderer, scene, tryMove, goTo, groundAt, look: (y, p) => { yaw = y; pitch = p; }, get map() { return map; }, get portals() { return portals; }, grabbables, toggleHeld, useBag, drop, hands, get bench() { return bench; } };
