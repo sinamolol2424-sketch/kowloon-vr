@@ -819,7 +819,11 @@ function drop(g) {
   ray.far = Infinity;
   const turn = new THREE.Euler().setFromQuaternion(g.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
   g.rotation.set(g.userData.kind === 'gun' ? -Math.PI / 2 : 0, turn, 0, 'YXZ');      // 총은 옆으로 눕힌다
-  const half = g.userData.half ?? 0.065;
+  let half = g.userData.half ?? 0.065;
+  if (g.userData.kind === 'gun') {                           // 총은 실제 두께로 (스텐처럼 탄창이 옆으로 나온 총이 판에 묻히지 않게)
+    g.position.copy(p); g.updateMatrixWorld(true);
+    half = Math.max(half, p.y - new THREE.Box3().setFromObject(g).min.y + 0.005);
+  }
   g.userData.fall = hit ? hit.point.y + half : rig.position.y + half;
 }
 

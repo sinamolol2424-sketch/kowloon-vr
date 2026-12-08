@@ -6,6 +6,8 @@ import { makePanel, sound, clipOr, CARD } from './ui.js';
 export const GUNS = {
   '견혈': { file: 'gun_bourbon', title: '볼트액션 소총', scale: 1.05 },
   '산주': { file: 'gun_vermouth', title: '권총', scale: 2.2 },
+  '홍곤': { file: 'gun_sherry', title: '리볼버', scale: 2.2 },
+  '독아': { file: 'gun_absinthe', title: '기관총', scale: 1.4 },
 };
 const TIME = 90, SNAP = 0.13;
 
