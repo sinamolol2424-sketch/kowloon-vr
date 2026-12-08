@@ -1162,9 +1162,21 @@ function dressHand(hand) {
 }
 function buzz(hand, strength, ms) { hand.source?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); }
 let turnReady = true;
+let testCombo = false;
+/** 시연용 (퀘스트에는 P 키가 없어서): 양손 위 버튼 B·Y 를 함께 누르면 경찰 단계를 한 칸 넘긴다. 각 손의 수그리기 전환은 두 번 일어나 제자리 */
+function tickTestCombo() {
+  const both = hands.length === 2 && hands.every(h => h.source?.gamepad?.buttons?.[5]?.pressed);
+  if (both && !testCombo && started && !intro.active && !game?.over && police && !police.raid) {
+    crouchOn = false;                                // 먼저 누른 손이 바꾼 수그리기는 되돌린다
+    police.set(police.phase + 1);
+    say(`[시연] 경찰 단계 → ${police.name}`, 'bad');
+  }
+  testCombo = both;
+}
 function tickVR(dt) {
   marker.visible = false;
   tickWrist(dt);
+  tickTestCombo();
   for (const h of hands) {
     if (h.part) tickFarPart(h, dt);
     if (h.model?.userData.rigged) {                  // 손가락: 빈손은 살짝 펴고, 집으면 쥐고, 총은 검지를 방아쇠에 걸었다가 쏠 때(Space) 당긴다
@@ -1185,7 +1197,7 @@ function tickVR(dt) {
     if (h.source?.handedness === 'left' && menu && !h.menu) panel.toggle();
     h.menu = menu;
     const duck = h.source?.gamepad?.buttons?.[5]?.pressed || h.source?.gamepad?.buttons?.[3]?.pressed;   // B·Y 또는 스틱 누르기 = 수그리기
-    if (duck && !h.duck) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); }
+    if (duck && !h.duck && !testCombo) { crouchOn = !crouchOn; say(crouchOn ? '수그림' : '일어섬'); }
     h.duck = duck;
     const a = h.source?.gamepad?.buttons?.[4]?.pressed && h.source.handedness === 'right';      // 오른손 A = 급습 중엔 경찰 매수, 평소엔 이웃 신뢰도 창
     if (a && !h.a) { if (police?.raid) police.bribe(); else if (started && !intro.active && !game?.over) trustPanel.toggle(); }
