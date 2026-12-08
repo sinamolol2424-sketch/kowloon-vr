@@ -41,10 +41,10 @@ export class TrustPanel {
   tick() {
     if (!this.mesh.visible) return;
     const vr = this.vr();
-    // 크기: PC 는 화면 폭 80%(세로도 80% 안), VR 은 눈앞 1.3 m 에 1.2 m 폭
+    // 크기: PC 는 화면 폭 80%(세로도 80% 안), VR 은 눈앞 1.3 m 에 1.45 m 폭 (아래 작은 글씨도 1° 넘게)
     const dist = vr ? 1.3 : 1, viewH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * dist;
     this.mesh.position.set(0, vr ? -0.05 : 0, -dist);
-    this.mesh.scale.setScalar(vr ? 1.2 : Math.min(viewH * this.camera.aspect * 0.8, viewH * 0.8 * TRUST.w / TRUST.h));
+    this.mesh.scale.setScalar(vr ? 1.45 : Math.min(viewH * this.camera.aspect * 0.8, viewH * 0.8 * TRUST.w / TRUST.h));
     const vals = this.values(), key = vals.join(',') + vr + this.faces.complete;
     if (key === this.key) return;
     this.key = key;
@@ -71,7 +71,7 @@ export class TrustPanel {
       for (const [dx, rr] of [[522, 2], [541.5, 3.5], [565, 5]]) { c.beginPath(); c.arc(x0 + dx, cy, rr, 0, Math.PI * 2); c.fill(); }
       figText(c, `${v}%`, x0 + 606, cy + 2, 38.7, { bold: true, align: 'left', color });
     });
-    figText(c, vr ? 'A 나가기' : 'B 나가기', 1424, 623, 20, { align: 'left', color: FIG.dim });
-    figText(c, `${TRUST.open}% 이상인 이웃은 급습 때 도와준다`, 192, 623, 20, { align: 'left', color: FIG.dim });
+    figText(c, vr ? 'A 나가기' : 'B 나가기', 1424, 623, 26, { align: 'left', color: FIG.dim });
+    figText(c, `${TRUST.open}% 이상인 이웃은 급습 때 도와준다`, 192, 623, 26, { align: 'left', color: FIG.dim });
   }
 }

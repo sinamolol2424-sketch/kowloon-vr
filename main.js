@@ -9,7 +9,7 @@ import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won, figWrap, CODE_HAN } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won, figWrap, CODE_HAN, figBox, figText, figBar, figFit, FIG } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -288,7 +288,7 @@ async function load() {
   guide = new Guide({
     scene, map, game, police, repair, routes, bench, feet, settings, solid, stairs: police.stairs,
     look: () => camera.getWorldDirection(new THREE.Vector3()),
-    eye: () => camera.getWorldPosition(new THREE.Vector3()), vr: () => renderer.xr.isPresenting,
+    eye: () => camera.getWorldPosition(new THREE.Vector3()), vr: () => renderer.xr.isPresenting, covered: () => trustPanel.open,
     held: () => held ?? hands.find(h => h.held)?.held,
     loose: kind => grabbables.find(g => g.userData.kind === kind && g.parent === scene),
   });
@@ -996,11 +996,24 @@ function drawStatus() {
   const dayOn = days.running, late = dayOn && days.left < 60, goalK = dayOn ? Math.min(1, days.earned / days.goal) : 0;
   const small = [`조직 ${game.trust}`, `경고 ${game.warnings}/3`, days.strikes ? `전과 ${days.strikes}` : '', guns?.owned ? `권총 ${guns.ammo}발` : ''].filter(Boolean).join(' · ');
   const copText = police.raid ? (police.bribed ? '급습 · 매수함' : `급습 · ${renderer.xr.isPresenting ? '오른손 A' : '[G]'} 매수 ${won(POLICE.bribe)}`) : police.phase ? police.name : '';
-  wrist.userData.set([
-    { text: dayOn ? `${days.day}일차  ${days.clock()}` : money, size: 58, bold: true, color: late ? '#ff7b5c' : undefined },
-    ...(dayOn ? [{ text: `${won(days.earned)} / ${won(days.goal)}`, size: 30, color: goalK >= 1 ? '#28f1f1' : '#a3a3a3' }] : []),
-    { text: game.todo(), size: 38, color: '#28f1f1' },
-    { text: `${dayOn ? money + ' · ' : ''}${small}${copText ? ' · ' + copText : ''}`, size: 26, color: police.phase ? '#ff7b5c' : '#8f8169' }]);
+  // VR 손목판 (헤드셋에서 보는 상태판): ① 일차·남은 시간 ② 목표 막대 ③ 할 일 ④ 작은 줄 + 경찰 칸
+  const vrKey = ['wrist2', dayOn && days.day, dayOn && days.clock(), late, Math.round(goalK * 40), money, small, copText, police.phase, game.todo(), renderer.xr.isPresenting];
+  wrist.userData.paint(vrKey, (c, W, H) => {
+    figBox(c, 2, 2, W - 4, H - 4, { lw: 2 });
+    const p = W * 0.07;
+    if (dayOn) {
+      figText(c, `DAY ${String(days.day).padStart(2, '0')}`, p, H * 0.15, H * 0.075, { face: 'en', align: 'left', color: FIG.dim });
+      figText(c, days.clock(), W - p, H * 0.17, H * 0.15, { face: 'en', align: 'right', color: late ? FIG.red : FIG.text });
+      figBar(c, p, H * 0.29, W - p * 2, H * 0.03, goalK, goalK >= 1 ? FIG.cyan : FIG.text);
+      figText(c, `목표 ${won(days.earned)} / ${won(days.goal)}`, p, H * 0.4, H * 0.065, { align: 'left', color: FIG.dim });
+    } else figText(c, money, W / 2, H * 0.2, H * 0.12, { face: 'en' });
+    if (game.todo()) figFit(c, game.todo(), W / 2, H * 0.58, H * 0.095, { bold: true, color: FIG.cyan, max: W - p * 2 });
+    figText(c, `보유 ${money} · ${small}`, p, H * 0.79, H * 0.058, { align: 'left', color: FIG.dim, max: W * 0.62 });
+    const sw = W * 0.055;
+    for (let i = 1; i <= 3; i++) { c.fillStyle = i <= police.phase ? FIG.red : FIG.track; c.fillRect(W - p - (4 - i) * (sw + 4), H * 0.77, sw, H * 0.035); }
+    if (copText) figText(c, copText, W - p, H * 0.89, H * 0.052, { align: 'right', color: FIG.red, max: W - p * 2 });
+    else figText(c, 'X 설정 · A 이웃 신뢰도', W - p, H * 0.89, H * 0.048, { align: 'right', color: FIG.dim });
+  });
   { const st = $('status'), el = (cls, text = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };   // 06 오른쪽 위 상태
     const segK = i => i <= police.phase ? 1 : i === police.phase + 1 ? Math.min(1, police.suspicion / POLICE.perPhase) : 0;   // 다음 칸은 의심도만큼 차오름
     const key = [days.day, dayOn && days.clock(), Math.round(goalK * 50), money, small, copText, police.phase, Math.round(segK(police.phase + 1) * 10), game.todo()].join('|');

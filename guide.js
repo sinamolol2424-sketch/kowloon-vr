@@ -84,7 +84,7 @@ export class Guide {
   }
   tick(dt) {
     if (this.board.visible) { this.left -= dt; if (this.left <= 0 || this.police.raid || this.game.over || this.game.customers.length || this.game.pending.length) this.hideBoard(); }
-    const t = this.settings.guide ? this.target() : null;
+    const t = this.settings.guide && !this.covered?.() ? this.target() : null;   // 신뢰도 창이 열려 있으면 화살표 숨김
     this.arrow.visible = this.label.visible = !!t;
     if (!t) return;
     const eye = this.eye(), bob = Math.sin(performance.now() / 260) * 0.04;
