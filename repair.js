@@ -259,7 +259,7 @@ export class Repair {
         k: v.tutorial ? 1 : v.left / (v.given ? REPAIR.time : REPAIR.wait), urgent: v.left < 20 }));
       v.panel.visible = true;
     }
-    this.panel.userData.set(this.screws.length ? [{ text: '나사 조이기', size: 46, bold: true }, { text: `${this.screws.length}개 남음`, size: 34 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: `${v.name}의 집에 갖다 주세요`, size: 32 }]
+    this.panel.userData.set(this.screws.length ? [{ text: '나사를 조이세요', size: 46, bold: true }, { text: `${String(3 - this.screws.length).padStart(2, '0')} / 03`, size: 40 }] : fixed ? [{ text: '수리 완료!', size: 46, bold: true, color: '#9dff8a' }, { text: `${v.name}의 집에 갖다 주세요`, size: 32 }]
       : this.item ? [{ text: '여기에 내려놓기', size: 46, bold: true }, { text: name, size: 34 }] : [{ text: '수리 작업대', size: 46, bold: true }, { text: '의뢰인에게 물건을 받으세요', size: 32 }]);
     if (v.left <= 0) { if (v.given) this.lose('수리 시간을 넘겼다', REPAIR.late); else this.lose('의뢰인을 그냥 보냈다', REPAIR.missed); }
   }

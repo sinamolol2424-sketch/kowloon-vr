@@ -9,7 +9,7 @@ import { RaidHelp } from './helpers.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { Bench, GUNS } from './assembly.js';
-import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won, figWrap } from './ui.js';
+import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameOverPanel, sound, loopClip, preloadSounds, won, figWrap, CODE_HAN } from './ui.js';
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
@@ -312,7 +312,7 @@ function addBag(code) {
   b.add(look);
   const top = (box.max.y - box.min.y) / 2;
   const tag = makePanel(0.26, 0.09, 256);
-  tag.userData.set([{ text: code, size: 56, bold: true }]);
+  tag.userData.set([{ text: CODE_HAN[code] ?? code, size: 62, face: 'seal' }]);   // 12/9 팀: 가방 꼬리표는 한자로
   tag.position.y = top + 0.006;
   tag.rotation.x = -Math.PI / 2;
   b.add(tag);
@@ -542,7 +542,7 @@ function useShutter() {
 function aimedShutter() {
   aimRay();
   ray.far = 2.4;
-  const hit = ray.intersectObjects([shutter.handle, shutter.plate]).length > 0;
+  const hit = ray.intersectObjects([shutter.handle, shutter.plate, ...shutter.switches]).length > 0;
   ray.far = Infinity;
   return hit;
 }
@@ -864,7 +864,7 @@ const hands = [0, 1].map(i => {
     if (repair?.visitor?.carry && repair.visitor.carry.getWorldPosition(new THREE.Vector3()).distanceTo(p) < 0.4) best = repair.take() ?? best;
     if (game?.call && game.phone.getWorldPosition(new THREE.Vector3()).distanceTo(p) < 0.4) { game.answer(); buzz(hand, 0.6, 80); return; }
     if (!best && routes?.near() && !pointed(hand)) { routes.use(); buzz(hand, 0.5, 60); return; }
-    if (!best && shutter && shutter.handleAt().distanceTo(p) < 0.35) { useShutter(); buzz(hand, 0.6, 60); return; }
+    if (!best && shutter && shutter.touching(p)) { useShutter(); buzz(hand, 0.6, 60); return; }
     const far = best ? null : pointed(hand);
     if (far) { grabPointed(hand, far); return; }
     if (!best && street?.talkTo(street.personAt(new THREE.Ray(c.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld))))) { buzz(hand, 0.3, 40); return; }   // 이웃을 가리키고 그립 = 말 걸기
@@ -893,9 +893,17 @@ const hands = [0, 1].map(i => {
 // 왼손 손목: 돈·신뢰도·할 일 / 설정판
 const wrist = makePanel(0.24, 0.15, 512);
 const panel = new SettingsPanel(applySettings);
+// 손목 상태판 자리: 빈손이면 주먹 위, 왼손에 총·가방·물건을 들면 팔뚝 쪽으로 물러나 든 것이 판을 뚫지 않게 (12/8 팀: 총을 들면 UI 가 뚫림)
+const WRIST = { free: new THREE.Vector3(0.05, 0.13, 0.02), held: new THREE.Vector3(0.06, 0.07, 0.24) };
+function tickWrist(dt) {
+  const hand = wrist.parent && hands.find(h => h.grip === wrist.parent);
+  if (!hand) return;
+  const busy = !!(hand.held || hand.part || guns?.hand === hand);
+  wrist.position.lerp(busy ? WRIST.held : WRIST.free, Math.min(1, dt * 10));
+}
 function attachWrist(hand) {
   // 주먹 위에 떠 있는 판 (주먹 가운데 = 손 공간 원점). 손등보다 높이 띄워 손이 판을 뚫지 않게, 기울기는 처음 그대로
-  wrist.position.set(0.05, 0.13, 0.02);           // 몸 가운데 쪽으로 조금 (왼손에만 붙는다)
+  wrist.position.copy(WRIST.free);                // 몸 가운데 쪽으로 조금 (왼손에만 붙는다)
   wrist.rotation.x = -0.5;
   panel.mesh.position.set(0, 0.32, -0.1);         // 설정판(X)은 상태판보다 위
   panel.mesh.rotation.x = -0.35;
@@ -943,7 +951,7 @@ async function gunPictures() {
       for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);   // 위아래 뒤집기
       cv.getContext('2d').putImageData(img, 0, 0);
       pics[code] = cv;
-    } catch { /* 공개판에 없는 총(셰리·압생트)은 그림 없이 */ }
+    } catch { /* 공개판에 없는 총(홍곤·독아)은 그림 없이 */ }
   }
   rt.dispose();
   return pics;
@@ -992,7 +1000,7 @@ function pointed(hand) {
   for (const s of repair.screws) add(s, 'screw', '나사 조이기', 0.1);
   if (repair.visitor?.carry && repair.visitor.state === 'waiting') add(repair.visitor.carry, 'visitor', `${repair.visitor.itemName} 받기`, 0.12);
   if (game.call) add(game.phone, 'phone', '전화 받기', 0.1);
-  add(shutter.handle, 'shutter', shutter.isDown ? '셔터 올리기' : '셔터 내리기', 0.08);
+  for (const o of [shutter.handle, ...shutter.switches]) add(o, 'shutter', shutter.isDown ? '셔터 올리기' : '셔터 내리기', 0.08);
   const cast = (beam, extra) => {
     let best = null, dist = 4, screw = false;
     for (const t of list) {
@@ -1055,6 +1063,7 @@ function buzz(hand, strength, ms) { hand.source?.gamepad?.hapticActuators?.[0]?.
 let turnReady = true;
 function tickVR(dt) {
   marker.visible = false;
+  tickWrist(dt);
   for (const h of hands) {
     if (h.part) tickFarPart(h, dt);
     if (h.model?.userData.rigged) {                  // 손가락: 빈손은 살짝 펴고, 집으면 쥐고, 총은 검지를 방아쇠에 걸었다가 쏠 때(Space) 당긴다
@@ -1238,9 +1247,12 @@ renderer.setAnimationLoop(() => {
         const v = new THREE.Vector3(x, 0, z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiplyScalar((crouchK > 0.5 ? 1.2 : keys.has('ShiftLeft') ? 4 : 2.4) * dt);
         tryMove(v.x, v.z);
       }
-      { const h = $('hint'), t = toastLeft > 0 ? toastText : hintText(), kind = toastLeft > 0 ? toastKind : 'normal';   // 팀 Figma: 좋은 일은 청록, 나쁜 일은 빨강 테두리
+      // 알림(#toast)과 지금 할 수 있는 행동(#hint)을 따로 보여 준다 — 알림이 [E] 안내를 가리지 않게 (12/9)
+      const show = (h, t, kind) => {                // 팀 Figma: 좋은 일은 청록, 나쁜 일은 빨강 테두리
         if (h.dataset.text !== t) { h.dataset.text = t; h.replaceChildren(...String(t).split(/'([^']+)'/).map((p, i) => { if (!(i % 2)) return p; const b = document.createElement('b'); b.textContent = p; return b; }).filter(p => p !== '')); }   // '…' 안은 청록
-        h.dataset.kind = kind; }                     // UI 규칙: 왼쪽 띠 — 좋은 일 청록, 나쁜 일 빨강 (index.html)
+        h.dataset.kind = kind; };                    // UI 규칙: 왼쪽 띠 — 좋은 일 청록, 나쁜 일 빨강 (index.html)
+      show($('toast'), toastLeft > 0 ? toastText : '', toastKind);
+      show($('hint'), hintText(), 'normal');
     }
     tickPortals();
     { const pn = placeName(rig.position); $('where').textContent = pn;

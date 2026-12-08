@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { makePanel, sound, clipOr, CARD } from './ui.js';
 
+// 총 암호 (12/9 팀: 버번→見血 견혈, 베르무트→山主 산주, 셰리→紅棍 홍곤, 압생트→毒牙 독아). 파일 이름은 예전 그대로
 export const GUNS = {
-  '버번': { file: 'gun_bourbon', title: '소총', scale: 1.05 },
-  '베르무트': { file: 'gun_vermouth', title: '권총', scale: 2.2 },
+  '견혈': { file: 'gun_bourbon', title: '볼트액션 소총', scale: 1.05 },
+  '산주': { file: 'gun_vermouth', title: '권총', scale: 2.2 },
 };
 const TIME = 90, SNAP = 0.13;
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GUNS } from './assembly.js';
 import { Customer } from './customer.js';
-import { makePanel, makeCallPanel, sound, won, CARD, FIG } from './ui.js';
+import { makePanel, makeCallPanel, sound, won, CARD, FIG, josa } from './ui.js';
 const FIG_AMBER = FIG.amber;
 
 export const RULES = {
@@ -151,7 +151,7 @@ export class Game {
   store(code) {
     this.stock.push(code);
     sound('snap');
-    this.say(`'${code}' 총을 보관함에 넣었다`);
+    this.say(`총기 보관함에 '${code}'${josa(code, '을', '를').slice(code.length)} 넣었습니다`);
     this.showVault();
   }
   /** 꺼낼 총: 손님이 찾는 것 먼저 */

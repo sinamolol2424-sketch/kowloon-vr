@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { sound, won } from './ui.js';
 
 export const GUNPLAY = { pitch: -0.25, longPitch: 0.15, longHold: 0.45, longY: 0.5,
-  handScale: { '버번': 0.85, '베르무트': 0.6, '셰리': 0.65, '압생트': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
+  handScale: { '견혈': 0.85, '산주': 0.6, '홍곤': 0.65, '독아': 0.8, sidearm: 0.6 },   // 조립대 크기 → 주인공 손에 맞는 크기
   ammo: 6, refill: 20000, noise: 40, cover: 3, hitRadius: 0.75, range: 22 };
 const DRAWER = new THREE.Vector3(-0.15, 22.05, -8.75);      // 카운터 안쪽 밑 (주인 쪽)
 
@@ -47,7 +47,7 @@ export class Guns {
     this.ammo = GUNPLAY.ammo;
     this.where = 'drawer';                        // drawer | hip | hand
     this.hand = null;                             // VR 에서 쥔 손 (PC 는 null)
-    this.ready = env.bench.whole('베르무트').then(g => {
+    this.ready = env.bench.whole('산주').then(g => {
       this.obj = g;
       g.userData = { kind: 'sidearm' };
       g.scale.setScalar(0.8);                       // 조립대용으로 키운 모델을 손에 맞는 크기로 (길이 약 39cm, 팀 요청으로 0.6→0.8)

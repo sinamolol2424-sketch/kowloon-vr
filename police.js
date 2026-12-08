@@ -53,6 +53,16 @@ export class Shutter {
     this.plate = new THREE.Mesh(new THREE.PlaneGeometry(w, this.height), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
     this.plate.position.y = this.height / 2;
     g.add(this.plate, this.handle);
+    // 문 옆 벽 스위치 (안·밖 하나씩, 12/9 팀: 올린 뒤 내릴 곳이 안 보임 — 손잡이는 위 상자 속으로 들어감)
+    this.switches = [-1, 1].map(side => {
+      const sw = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.05), new THREE.MeshLambertMaterial({ color: 0x3a3631 }));
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), new THREE.MeshBasicMaterial({ color: 0x28f1f1 }));
+      btn.position.set(0, 0.03, 0.03 * side);
+      sw.add(box, btn); sw.userData.btn = btn;
+      sw.position.set(w / 2 + 0.16, 1.25, 0.17 * side);
+      g.add(sw); return sw;
+    });
     scene.add(g);
     this.cells = nav.cellsNear(this.a, this.b, 0.4);
     this.segment = [[this.a.x, this.a.z, this.b.x, this.b.z]];
@@ -61,6 +71,8 @@ export class Shutter {
   get closed() { return this.t > 0.5; }
   get blocks() { return this.closed ? this.segment : []; }
   handleAt() { return this.handle.getWorldPosition(new THREE.Vector3()); }
+  /** 손이 손잡이나 벽 스위치 가까이 있는지 */
+  touching(p, r = 0.35) { return [this.handle, ...this.switches].some(o => o.getWorldPosition(new THREE.Vector3()).distanceTo(p) < r); }
   toggle(force) { if (!this.broken || force) { this.isDown = !this.isDown; sound('snap'); } }
   smash() { this.isDown = false; this.broken = true; sound('bad'); }
   reset() { this.isDown = this.broken = false; }
@@ -69,6 +81,7 @@ export class Shutter {
     const up = (1 - this.t) * this.height;          // 유니티와 같이: 판이 위 상자 안으로 말려 올라간다
     for (const sl of this.slats) { sl.position.y = sl.userData.y0 + up; sl.visible = sl.position.y < this.height; }
     this.handle.position.set(0, Math.min(up + 0.04, 1.95), 0.04);
+    for (const sw of this.switches) sw.userData.btn.material.color.setHex(this.isDown ? 0xff0d00 : 0x28f1f1);   // 내려짐 = 빨강
     if (this.closed) for (const c of this.cells) this.nav.blocked.add(c); else for (const c of this.cells) this.nav.blocked.delete(c);
   }
 }

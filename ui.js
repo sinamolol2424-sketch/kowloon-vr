@@ -17,8 +17,8 @@ export const FIG = { bg: 'rgba(12,11,10,.92)', line: 'rgba(233,226,211,.18)', te
 const RECOLOR = { '#9dff8a': FIG.cyan, '#28f1f1': FIG.cyan, '#ff7b5c': FIG.red, '#ffb0a0': FIG.red, '#ffd79a': FIG.text, '#ffe6bf': FIG.text, '#ffb84d': FIG.cyan,
   '#b8a98a': FIG.dim, '#8f8169': FIG.dim, '#7fb8ff': FIG.line, '#e9a94a': FIG.line, '#1b1208': '#ffffff', '#ff3b30': FIG.red };
 const recolor = c => RECOLOR[c?.toLowerCase?.()] ?? c;
-/** 총 암호 → 영어 이름 (꾸밈 글씨) */
-export const CODE_EN = { 버번: 'BOURBON', 베르무트: 'VERMOUTH', 셰리: 'SHERRY', 압생트: 'ABSINTHE' };
+/** 총 암호 → 한자 (전화 카드에 크게) */
+export const CODE_HAN = { 견혈: '見血', 산주: '山主', 홍곤: '紅棍', 독아: '毒牙' };
 let panelFont = null;
 /** 글꼴 (CDN). 다 읽으면 판을 다시 그린다 */
 export function figFonts() {
@@ -142,7 +142,7 @@ export function makePanel(width, height, px = 512) {
     const total = lines.reduce((t, l) => t + l.size * 1.35, 0);
     let y = (H - total) / 2;
     for (const l of lines) {
-      figText(c, l.text, W / 2, y + l.size * 0.67, l.size, { color: recolor(l.color) || FIG.text, bold: l.bold, max: W - pad * 2.4 });
+      figText(c, l.text, W / 2, y + l.size * 0.67, l.size, { color: recolor(l.color) || FIG.text, bold: l.bold, face: l.face, max: W - pad * 2.4 });
       y += l.size * 1.35;
     }
   });
@@ -152,7 +152,7 @@ export function makePanel(width, height, px = 512) {
 
 /** 판들 (makePanel 의 paint 로 그림) — 팀 Figma 「UI 디자인 수정용」 03~07 */
 export const CARD = {
-  /** 03 전화: 秘密委託 도장 띠 · INCOMING CALL · 남은 초 / 발신자 조직 · 종류 / 암호 (영어) / 칸 막대 / [키] 수화기 들기 */
+  /** 03 전화: 秘密委託 도장 띠 · INCOMING CALL · 남은 초 / 발신자 조직 · 종류 / 암호 (한자·한글) / 칸 막대 / [키] 수화기 들기 */
   call(c, W, H, { kind, code, left, total, key }) {
     const p = W * 0.05;
     figBox(c, 2, 2, W - 4, H - 4, { glow: FIG.cyan, lw: W / 250 });
@@ -162,9 +162,9 @@ export const CARD = {
     figText(c, '발신자', p, H * 0.33, H * 0.068, { align: 'left', color: FIG.dim });
     figText(c, `조직 · ${kind}`, p + W * 0.13, H * 0.335, H * 0.11, { align: 'left', bold: true, max: W * 0.75 });
     figText(c, '암호', p, H * 0.54, H * 0.068, { align: 'left', color: FIG.dim });
-    const cs = figText(c, code, p + W * 0.13, H * 0.555, H * 0.19, { align: 'left', bold: true, color: FIG.cyan });
-    c.font = kr(cs, true); const cw = c.measureText(code).width;
-    figText(c, CODE_EN[code] ?? '', p + W * 0.13 + cw + W * 0.03, H * 0.56, H * 0.065, { face: 'en', align: 'left', color: FIG.cyan, spacing: 0.15 });
+    const han = CODE_HAN[code] ?? code, cs = figText(c, han, p + W * 0.13, H * 0.555, H * 0.19, { face: 'seal', align: 'left', color: FIG.cyan });
+    c.font = fontOf(cs, false, 'seal'); const cw = c.measureText(han).width;
+    figText(c, code, p + W * 0.13 + cw + W * 0.03, H * 0.56, H * 0.09, { align: 'left', bold: true, color: FIG.cyan });
     figSegs(c, p, H * 0.7, W - p * 2, H * 0.03, total ? left / total : 0);
     keyCap(c, p, H * 0.8, H * 0.11, key, '수화기 들기');
   },
