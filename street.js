@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { F7 } from './nav.js';
 import { Customer } from './customer.js';
-import { makePanel, sound, won, CARD } from './ui.js';
+import { makePanel, sound, won, CARD, josa } from './ui.js';
 import * as D from './dialogue.js';
 
 export const STREET = { people: 3, cooldown: 8, answer: 10, bribe: 10000, fightWin: 0.5, fightSuspicion: 15, fightLoss: 15000, demand: 60000, demandTime: 30, demandPay: 8, demandRefuse: 15, lowTrust: 25,
-  copBribe: 30000, haggle: 0.4, haggleCut: 30000, favorMin: 50, favorMax: 80, eavesdrop: 60, loan: 100000, loanBack: 130000, triadBump: 20000, residentLoan: 20000, loanBelow: 50000, loanDelay: 30000, loanTime: 120 };
+  copBribe: 30000, haggle: 0.4, haggleCut: 30000, favorMin: 50, favorMax: 80, favorWait: 45, markY: 2.25, eavesdrop: 60, loan: 100000, loanBack: 130000, triadBump: 20000, residentLoan: 20000, loanBelow: 50000, loanDelay: 30000, loanTime: 120 };
 const V = (x, z, y = 21.58) => new THREE.Vector3(x, y, z);
 const SPOTS = [V(-12, -3.9), V(-8, -4.1), V(-5.2, -3.8), V(1.5, -3.9), V(4.5, -4), V(7.5, -3.8), V(-11, 4), V(-4, 4.1), V(0, 4), V(5, 4.1)];
 const NAMES = { junk: '고물상 주인', food: '음식점 주인', dealer: '마약상', clinic: '불법 의료인', gamble: '도박장 주인', resident: '주민' };
@@ -33,6 +33,7 @@ export class Street {
   }
 
   reset() {
+    for (const p of this.neighbors?.() ?? []) this.endFavorCall(p);
     this.clear();
     this.seenWarnings = 0;
     this.seenLow = false;
@@ -202,6 +203,7 @@ export class Street {
   /** E: 이웃에게 말 걸기. 신뢰도에 따라 말투가 바뀌고, 높으면 소문을 알려 준다 */
   talkTo(p) {
     if (!p?.id || !D.TALK[p.id] || this.open) return false;
+    if (p.wantsFavor) { this.endFavorCall(p); this.favor(p); return true; }   // 부르던 이웃: 말을 걸면 부탁을 듣는다
     const lv = this.level(p.id);
     let text = pick(D.TALK[p.id][lv]);
     if (lv === 2 && Math.random() < 0.6) text += '\n' + (this.triad || (this.game.trust < 30 && Math.random() < 0.5) ? D.TRIAD_RUMOR : D.RUMOR[Math.min(3, this.police.phase)]);
@@ -234,10 +236,16 @@ export class Street {
       if (c.left < 12 && !c.impatient && !this.open && !this.speaker) { c.impatient = true; this.talk(c, pick(D.IMPATIENT), 3); }
     }
     // 이웃의 부탁
-    if (!this.open && now >= this.nextFavor) {
-      const who = this.neighbors().find(p => D.FAVOR[p.id] && this.near(p, 4));
+    // (12/9 팀: 모르는 사이에 거절한 셈이 됨) → 먼저 "!" 로 부르고 알림 한 번, 내가 말을 걸어야 부탁. 무시해도 벌점 없음
+    const asking = this.neighbors().find(p => p.wantsFavor);
+    if (asking) {
+      asking.hold = Math.max(asking.hold ?? 0, 0.5);              // 부르는 동안은 그 자리에서 기다린다
+      if (asking.favorMark) { asking.favorMark.position.y = STREET.markY + Math.sin(now * 4) * 0.04; asking.favorMark.visible = this.speaker?.who !== asking; }   // 말풍선이 뜨면 숨김
+      if (now > asking.wantsFavor) { this.endFavorCall(asking); if (this.near(asking, 6) && free) this.talk(asking, D.FAVOR_GIVEUP, 2.5); }
+    } else if (!this.open && now >= this.nextFavor) {
+      const who = this.neighbors().find(p => D.FAVOR[p.id] && this.near(p, 8));
       if (!who) this.nextFavor = now + 10;
-      else { this.nextFavor = now + STREET.favorMin + Math.random() * (STREET.favorMax - STREET.favorMin); this.favor(who); }
+      else { this.nextFavor = now + STREET.favorMin + Math.random() * (STREET.favorMax - STREET.favorMin); this.callFavor(who, now); }
     }
     // 엿듣기: 경찰이 이웃에게 수리점을 묻는다
     if (this.police.phase >= 1 && now >= this.nextEaves) {
@@ -265,6 +273,23 @@ export class Street {
       ['쫓아낸다', () => { this.talk(c, '두고 봐!'); c.leave(); g.addTrust(-8); this.say('손님을 쫓아냈다 · 조직 신뢰도 -8', 'bad'); }],
     ], STREET.answer, () => this.talk(c, '…쳇, 제값 줄게.'));
   }
+  /** 이웃이 부탁이 있다고 부른다: 머리 위 "!" + 알림 한 번 */
+  callFavor(who, now) {
+    who.wantsFavor = now + STREET.favorWait;
+    who.face = this.feet().clone();
+    if (!who.favorMark) {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'); g.fillStyle = '#0b0a09'; g.fillRect(24, 4, 80, 120); g.strokeStyle = '#28f1f1'; g.lineWidth = 6; g.strokeRect(27, 7, 74, 114);
+      g.fillStyle = '#28f1f1'; g.font = '900 96px "Black Ops One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 64, 70);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      who.favorMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false }));
+      who.favorMark.scale.setScalar(0.32); who.favorMark.renderOrder = 10;
+    }
+    who.group.add(who.favorMark);
+    if (!this.speaker) this.talk(who, D.FAVOR_CALL, 2.5);
+    this.say(`${josa(D.NAMES[who.id], '이', '가')} 부탁이 있다며 부른다 · 가서 말을 걸어 보세요`, 'good');
+  }
+  endFavorCall(who) { who.wantsFavor = 0; who.favorMark?.removeFromParent(); }
   favor(who) {
     const [ask, yes, no, thanks] = D.FAVOR[who.id], id = who.id, name = D.NAMES[id];
     who.hold = Math.max(who.hold ?? 0, 3);
@@ -280,7 +305,7 @@ export class Street {
         this.say(`${name} 신뢰도 +${up}`, 'good');
       }],
       [no, () => { this.addTrust?.(id, -4); this.talk(who, '…그래, 됐어.'); this.say(`${name} 신뢰도 -4`, 'bad'); }],
-    ], STREET.answer, () => { this.addTrust?.(id, -3); this.say(`${name}의 부탁을 못 들은 척했다 · 신뢰도 -3`, 'bad'); });
+    ], STREET.answer, () => this.talk(who, D.FAVOR_GIVEUP, 2.5));   // 답을 안 해도 벌점 없음 (12/9)
   }
   overhear(cop, nb) {
     cop.hold = Math.max(cop.hold ?? 0, 4.5);

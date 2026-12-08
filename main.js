@@ -1171,7 +1171,7 @@ function hintText() {
     : held ? (held.userData.kind === 'bag' && bench.near(feetAtHand()) ? `[E] '${held.userData.code}' 조립 시작` : '[E] 내려놓기')
     : part ? `[E·클릭] ${part.name} 집기` : g ? (g.userData.kind === 'bag' ? `[E] '${g.userData.code}' 부품 가방 들기` : g.userData.kind === 'repair' ? `[E] ${g.userData.name} 들기` : `[E] '${g.userData.code}' 총 들기`)
     : aimedShutter() ? (shutter.isDown ? '[E] 셔터 올리기' : '[E] 셔터 내리기') : game.call && aimedPhone() ? '[E] 전화 받기' : game.nearVault(feetAtHand()) && game.stock.length ? `[E] '${game.nextGun()}' 총 꺼내기`
-    : (() => { const p = street.personAt(ray.ray); return p?.id && NEIGHBOR_NAMES[p.id] ? `[E] ${NEIGHBOR_NAMES[p.id]}에게 말 걸기` : ''; })();
+    : (() => { const p = street.personAt(ray.ray); return p?.id && NEIGHBOR_NAMES[p.id] ? (p.wantsFavor ? `[E] ${NEIGHBOR_NAMES[p.id]}의 부탁 듣기` : `[E] ${NEIGHBOR_NAMES[p.id]}에게 말 걸기`) : ''; })();
 }
 
 // ---------- 매 프레임 ----------
