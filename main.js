@@ -13,6 +13,7 @@ import { makePanel, makeRaidPanel, makeEscapePanel, makeRepairedPanel, makeGameO
 import { Game } from './game.js';
 import { Nav } from './nav.js';
 import { Police, Shutter, POLICE } from './police.js';
+import { PoliceAlarm } from './alarm.js';
 import { Street } from './street.js';
 import { Repair } from './repair.js';
 import { Arrest } from './arrest.js';
@@ -913,6 +914,7 @@ const intro = new Intro(camera);                  // 오프닝 (1984 九龍城�
 const placeCard = new PlaceCard(camera);          // 방에 처음 들어가면 이름표
 const posters = new Posters(scene, camera);       // 골목 벽보 (가까이서 보면 뜻)
 let started = false, lastPlace = '';
+const policeAlarm = new PoliceAlarm(camera);      // 경찰 인근 도달 경고 (팀 Figma, 12/9)
 const raidPanel = makeRaidPanel(0.95);           // 급습 창 (팀 Figma), 눈앞 1.2 m
 raidPanel.position.set(0, 0.06, -1.2);
 camera.add(raidPanel);
@@ -1210,6 +1212,7 @@ renderer.setAnimationLoop(() => {
   if (escaped && !escapePanel.visible) escapePanel.userData.show(Infinity);
   if (!escaped && escapePanel.visible) escapePanel.userData.hide();
   if (game?.over || arrest?.active) raidPanel.userData.hide();
+  policeAlarm.tick(dt, feet(), police?.cops, !started || intro.active || !!game?.over || !!arrest?.active || !!police?.raid, renderer.xr.isPresenting);
   if (map && floor && guide) {
     arrest?.tick(dt);
     { const cuffed = !!arrest?.fx.visible; for (const h of hands) h.grip.visible = !cuffed; }   // 수갑 장면에서는 수갑 찬 두 손만 (VR 손은 숨김)
